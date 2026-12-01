@@ -1,0 +1,357 @@
+"""nkmer command line (F-C07). Run with no argument = self-test on the synthetic fixture.
+
+  python nkmer_cli.py                      self-test: fixture -> discover -> count synthetic reads -> dosage -> PASS / FAIL
+  python nkmer_cli.py discover   ...       Layer 2: marker catalogue of a target table against a reference (no reads)
+  python nkmer_cli.py dosage     ...       Layer 3: same arguments + --reads sample=file[,file]; counts only missing markers
+  python nkmer_cli.py profile    ...       Layer 1: multi-k similarity of the sequences of a FASTA
+  python nkmer_cli.py spectrum   ...       Layer 1: multiplicity spectrum of all k-mers of a (small) FASTA
+  python nkmer_cli.py throughput           measured speed on a synthetic sequence
+  python nkmer_cli.py settings             the one settings block (existing values vs proposals)
+
+Arguments the tool resolves by itself: --reference (argument, else NKMER_REFERENCE, else "reference" in
+nkmer_paths.json next to this file), --exclude-bed / --exclude-fasta (argument, else the paths file), --cache-dir
+(argument, else NKMER_CACHE, else the paths file, else the D: default of the settings block), --k (settings), --out
+(a dated folder under the cache directory). What it cannot guess (--targets, --reads) it asks for by name.
+No real read set is opened unless the user passes --reads / --bam.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+import nkmer  # noqa: E402
+from nkmer import core, fixture  # noqa: E402
+from nkmer.settings import PROPOSED_SETTINGS, Settings, default_cache_dir  # noqa: E402
+
+PATHS_FILE = os.path.join(HERE, "nkmer_paths.json")
+
+
+def _paths():
+    if os.path.exists(PATHS_FILE):
+        with open(PATHS_FILE) as fh:
+            return json.load(fh)
+    return {}
+
+
+def _resolve(args):
+    """Fill the arguments that can be found; say where each value came from."""
+    p = _paths()
+    src = {}
+
+    def pick(name, env=None, default=None):
+        v = getattr(args, name, None)
+        if v:
+            src[name] = "argument"
+            return v
+        if env and os.environ.get(env):
+            src[name] = f"environment {env}"
+            return os.environ[env]
+        if p.get(name):
+            src[name] = "nkmer_paths.json"
+            return p[name]
+        if default is not None:
+            src[name] = "settings default"
+        return default
+
+    args.reference = pick("reference", "NKMER_REFERENCE")
+    # a reference taken from the paths file is the approved one: the panel is bound to its sha256
+    args.approved_sha = p.get("reference_sha256") if src.get("reference") == "nkmer_paths.json" else None
+    hap = dict(x.split("=", 1) for x in (getattr(args, "haplotype", None) or []))
+    args.haplotypes = hap or (p.get("haplotypes") if src.get("reference") == "nkmer_paths.json" else None) or None
+    bg = getattr(args, "background", None) or (p.get("background") if args.haplotypes else None) or "own"
+    args.background = bg if bg in ("own", "all") else tuple(bg.split(",")) if isinstance(bg, str) else tuple(bg)
+    args.cache_dir = pick("cache_dir", "NKMER_CACHE", default_cache_dir())
+    args.exclude_bed = pick("exclude_bed") or []
+    args.exclude_fasta = pick("exclude_fasta") or []
+    if not getattr(args, "out", None):
+        args.out = os.path.join(args.cache_dir, "runs", f"{args.cmd}_{datetime.date.today().isoformat()}")
+        src["out"] = "dated folder under the cache directory"
+    for k_, v in src.items():
+        print(f"[resolve] {k_} = {getattr(args, k_)}  ({v})")
+    if os.path.splitdrive(os.path.abspath(args.cache_dir))[0].upper() == "F:" or \
+            os.path.splitdrive(os.path.abspath(args.out))[0].upper() == "F:":
+        print("[warning] cache / output on F: (nearly full): prefer a D: folder")
+    return args
+
+
+def _catalogue(args):
+    if not args.targets:
+        sys.exit("discover / dosage need --targets <target table .tsv> (format: target_definitions/TARGET_TABLE_TEMPLATE.tsv); "
+                 "this cannot be guessed")
+    if not args.reference:
+        sys.exit("no reference: give --reference <fasta>, set NKMER_REFERENCE, or fill 'reference' in nkmer_paths.json")
+    S = Settings()
+    tset = nkmer.TargetSet.from_tsv(args.targets, reference=args.reference, fasta=args.targets_fasta)
+    extra = dict(x.split("=", 1) for x in (args.extra_reference or []))
+    cat = nkmer.discover(tset, k=args.k or S.k, reference=args.reference, cache_dir=args.cache_dir,
+                         exclude_fasta=args.exclude_fasta, exclude_bed=args.exclude_bed, extra_references=extra,
+                         settings=S, near_match_reference=args.near_match_reference, log=print,
+                         haplotypes=args.haplotypes, background=args.background if args.haplotypes else "own",
+                         approved_reference_sha256=args.approved_sha)
+    print(f"panel version {cat.panel_version} (reference sha256 {cat.manifest['reference_sha256']})")
+    return cat, S
+
+
+def cmd_discover(args):
+    args = _resolve(args)
+    cat, _S = _catalogue(args)
+    cat.write(args.out)
+    print(cat.markers.status.value_counts().to_string())
+    print(f"wrote {args.out}")
+
+
+def cmd_dosage(args):
+    args = _resolve(args)
+    if not args.reads and not args.bam:
+        sys.exit("dosage needs --reads sample=file[,file] (FASTA / FASTQ, .gz accepted) or --bam sample=file")
+    cat, S = _catalogue(args)
+    cat.write(args.out)
+    kmers = cat.markers.kmer_int.to_numpy()
+    est, mc, cd = [], [], []
+    pol = nkmer.ReadPolicy(args.min_base_quality, S.drop_flags, not args.drop_duplicates, args.pair_policy)
+    print(f"read policy: {pol.key()}")
+    sources = [(s, nkmer.FastxSource(f.split(","), sample=s, policy=pol, read_source="full")) for s, f in (x.split("=", 1) for x in args.reads or [])]
+    sources += [(s, nkmer.BamSource(f, sample=s, policy=pol, read_source="full")) for s, f in (x.split("=", 1) for x in args.bam or [])]
+    for sample, src in sources:
+        counts, _rep = nkmer.count_reads(kmers, cat.k, src, cache_dir=args.cache_dir, source_id=src.source_id,
+                                         target_set_hash=cat.targets.hash(), settings=S, log=print, policy=pol,
+                                         panel_version=cat.panel_version)
+        res = nkmer.estimate_dosage(cat, counts, sample, S, gc_matched=not args.no_gc_match,
+                                    ploidy_factor=args.ploidy_factor)
+        est.append(res.estimates); mc.append(res.marker_counts); cd.append(res.control_depth)
+    nkmer.DosageResult(pd.concat(est), pd.concat(mc), pd.concat(cd)).write(args.out)
+    print(pd.concat(est)[["sample", "level", "group", "estimator", "estimate", "n_regions", "n_tracts", "status", "qc_flags"]].to_string(index=False))
+    print(f"wrote {args.out}")
+
+
+def cmd_profile(args):
+    seqs = core.read_fasta_dict(args.fasta)
+    ks = [int(x) for x in args.ks.split(",")]
+    df = nkmer.profile_matrix(seqs, ks)
+    if args.out:
+        df.to_csv(args.out, sep="\t", index=False, lineterminator="\n")
+    print(df.to_string(index=False))
+
+
+def cmd_spectrum(args):
+    mb = os.path.getsize(args.fasta) / 1e6
+    if mb > args.max_mb:
+        sys.exit(f"{args.fasta} is {mb:.0f} MB: a whole-genome k-mer table is a production run, not started here "
+                 f"(limit --max-mb {args.max_mb}; use an external counter for a ~1 Gb genome)")
+    df = nkmer.reference_spectrum(lambda: core.iter_fasta(args.fasta), args.k or Settings().k, args.buckets)
+    if args.out:
+        df.to_csv(args.out, sep="\t", index=False, lineterminator="\n")
+    print(df.to_string(index=False))
+
+
+def throughput(mb=4.0, k=31, n_markers=200_000, seed=7):
+    """Speed on a random synthetic sequence: k-mer generation alone, and a full scan against n_markers candidates."""
+    rng = np.random.default_rng(seed)
+    n = int(mb * 1e6)
+    codes = rng.integers(0, 4, n, dtype=np.uint8)
+    km, ok = core.canonical_kmers(codes, k)
+    cand = np.unique(np.concatenate([rng.choice(km, n_markers // 2, replace=False),
+                                     rng.integers(0, 1 << 62, n_markers // 2, dtype=np.uint64)]))
+    del km, ok
+    t = time.perf_counter()
+    idx = core.KmerIndex(cand)
+    t_idx = time.perf_counter() - t
+    raw = np.frombuffer(b"ACGT", np.uint8)[codes].tobytes()
+    reads = [raw[i:i + 150] for i in range(0, n, 150)]
+
+    def best(fn, rep=3):
+        b = 1e9
+        for _ in range(rep):
+            t0 = time.perf_counter()
+            fn()
+            b = min(b, time.perf_counter() - t0)
+        return b
+
+    out = dict(sequence_mb=mb, k=k, n_candidates=int(cand.size), index_build_s=round(t_idx, 3),
+               threads_default=core.DEFAULT_THREADS)
+    out["kmer_generation_1_thread_mb_per_s"] = round(mb / best(
+        lambda: [core.canonical_kmers(codes[s:s + 1_000_000 + k - 1], k) for s in range(0, n, 1_000_000)]), 1)
+    hits = {}
+    for th in sorted({1, core.DEFAULT_THREADS}):
+        def scan():
+            res = core.ScanResult(len(idx))
+            core.scan_codes(codes, k, idx, res, 0, True, threads=th)
+            hits[th] = int(res.counts.sum())
+        out[f"reference_scan_{th}_thread_mb_per_s"] = round(mb / best(scan), 1)
+        out[f"read_count_{th}_thread_mb_per_s"] = round(len(reads) * 150 / 1e6 / best(
+            lambda: core.count_read_stream(reads, k, idx, threads=th)), 1)
+    assert len(set(hits.values())) == 1, "thread count changed the result"
+    out["hits"] = hits[1]
+    return out
+
+
+def cmd_throughput(args):
+    r = throughput(args.mb, args.k or 31, args.markers)
+    for k_, v in r.items():
+        print(f"{k_}\t{v}")
+    th = r["threads_default"]
+    print(f"projection (arithmetic, not a run): one pass over a 988-Mb haplotype = "
+          f"{988 / r[f'reference_scan_{th}_thread_mb_per_s'] / 60:.1f} min; a 10-Gb read set (~10x of one fish) = "
+          f"{10000 / r[f'read_count_{th}_thread_mb_per_s'] / 60:.0f} min, with {th} threads on this machine")
+
+
+def cmd_settings(_args):
+    for k_, (v, origin, note) in PROPOSED_SETTINGS.items():
+        print(f"{k_}\t{v}\t{origin}\t{note}")
+
+
+def selftest(workdir=None, keep=False, verbose=True):
+    """Fixture end to end. Returns (ok, table of expected vs observed). Synthetic only: not a production result."""
+    tmp = workdir or tempfile.mkdtemp(prefix="nkmer_selftest_")
+    say = print if verbose else (lambda *_a: None)
+    fx = fixture.build_fixture(os.path.join(tmp, "fixture"))
+    cache = os.path.join(tmp, "cache")
+    cat = nkmer.discover(fx.targets, reference=fx.reference, cache_dir=cache, exclude_fasta=fx.exclude_fasta,
+                         exclude_bed=fx.exclude_bed, log=say)
+    cat2 = nkmer.discover(fx.targets, reference=fx.reference, cache_dir=cache, exclude_fasta=fx.exclude_fasta,
+                          exclude_bed=fx.exclude_bed, log=say)
+    rows = [dict(check="cache reuse: second discover counts nothing", expected=0,
+                 observed=cat2.cache_reports[0].n_counted, ok=cat2.cache_reports[0].n_counted == 0)]
+    kmers = cat.markers.kmer_int.to_numpy()
+    for sample, truth in fx.truth.items():
+        counts, _ = nkmer.count_reads(kmers, cat.k, lambda s=sample: fixture.simulate_reads(fx, s), cache_dir=cache,
+                                      source_id="fixture|" + sample, log=say, read_source="full")
+        e = nkmer.estimate_dosage(cat, counts, sample).estimates
+        for (lv, g), v in truth.items():
+            r = e[(e.level == lv) & (e.group == g)].iloc[0]
+            if lv == "copy":
+                ok = abs(r.estimate - v) <= fixture.COPY_ABS_TOL
+            else:
+                tol = fixture.GC_REL_TOL if sample == "POS-gcbias" else fixture.DOSAGE_REL_TOL
+                ok = abs(r.estimate - v) <= tol * v
+            rows.append(dict(check=f"{sample} {lv}:{g} ({r.estimator})", expected=v, observed=round(float(r.estimate), 3),
+                             status=r.status, ok=bool(ok)))
+    df = pd.DataFrame(rows)
+    ok = bool(df.ok.all())
+    if verbose:
+        print(df.to_string(index=False))
+        print(f"tolerances (fixture): group dosage +-{fixture.DOSAGE_REL_TOL:.0%}, copy value +-{fixture.COPY_ABS_TOL}, "
+              f"GC-biased sample +-{fixture.GC_REL_TOL:.0%}")
+        print("SELF-TEST " + ("PASS" if ok else "FAIL") + "  (synthetic fixture; not a production result)")
+    if not keep and not workdir:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+    return ok, df
+
+
+def cmd_cram_plan(args):
+    """Dry mode of the CRAM / BAM source: the exact samtools command, nothing is run (no WSL from here)."""
+    import json as _json
+    regs = None
+    if args.regions_bed:
+        fai = nkmer.core.read_fai(args.reference)
+        regs = nkmer.merge_regions(nkmer.core.read_bed(args.regions_bed), args.pad, {c: v[0] for c, v in fai.items()}, list(fai))
+    pol = nkmer.ReadPolicy(0, int(args.drop_flags, 0), True, "both", int(args.require_flags, 0))
+    src = nkmer.CramSource(args.file, reference=args.reference, sample=args.sample, policy=pol, mode="regions" if regs else "full",
+                           regions=regs, include_unmapped=args.unmapped, regions_bed=(args.regions_bed + ".merged.bed") if regs else None,
+                           samtools_threads=args.samtools_threads)
+    print(_json.dumps(src.dry_run(write_bed=bool(regs)), indent=1))
+
+
+def cmd_control_matrix(args):
+    m = nkmer.control_matrix()
+    if args.out:
+        m.to_csv(args.out, sep="\t", index=False, lineterminator="\n")
+    print(m.to_string(index=False))
+
+
+def cmd_rebuild(args):
+    cat, comp = nkmer.rebuild(args.targets, args.reference, old_reference=args.old_reference, old_panel_dir=args.old_panel, mask_bed=args.mask_bed,
+                              out_dir=args.out, k=args.k, cache_dir=args.cache_dir, near_match=False,
+                              haplotypes=dict(x.split("=", 1) for x in args.haplotype) if args.haplotype else None)
+    print("panel version", cat.panel_version, "reference sha256", cat.manifest["reference_sha256"])
+    if comp is not None:
+        print(comp["counts"].to_string(index=False))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("selftest")
+    for name in ("discover", "dosage"):
+        p = sub.add_parser(name)
+        p.add_argument("--targets", help="target definition table (.tsv)")
+        p.add_argument("--targets-fasta", help="FASTA of the sequence-only targets (seq_id column)")
+        p.add_argument("--reference", help="reference FASTA with .fai (path; no built-in default)")
+        p.add_argument("--extra-reference", action="append", help="name=path; counted and reported, never a filter")
+        p.add_argument("--exclude-fasta", action="append", help="FASTA of repeats to exclude (e.g. SINE); repeatable")
+        p.add_argument("--exclude-bed", action="append", help="BED of reference intervals to exclude; repeatable")
+        p.add_argument("--near-match-reference", action="store_true", help="also count one-substitution neighbours in the reference")
+        p.add_argument("--k", type=int)
+        p.add_argument("--cache-dir")
+        p.add_argument("--out")
+        p.add_argument("--haplotype", action="append", help="name=contig prefix of a combined reference; repeatable")
+        p.add_argument("--background", help="own (default), all, or haplotype name(s) separated by commas")
+        if name == "dosage":
+            p.add_argument("--reads", action="append", help="sample=file[,file] FASTA / FASTQ (.gz ok); repeatable")
+            p.add_argument("--bam", action="append", help="sample=file BAM (pure-Python reader; CRAM is not read here)")
+            p.add_argument("--min-base-quality", type=int, default=Settings().min_base_quality)
+            p.add_argument("--drop-duplicates", action="store_true", help="drop reads flagged 0x400 (default: kept)")
+            p.add_argument("--pair-policy", default=Settings().pair_policy, choices=["both", "first_only"])
+            p.add_argument("--no-gc-match", action="store_true")
+            p.add_argument("--ploidy-factor", type=float, default=1.0)
+    p = sub.add_parser("profile")
+    p.add_argument("--fasta", required=True)
+    p.add_argument("--ks", default="11,15,21,25,31")
+    p.add_argument("--out")
+    p = sub.add_parser("spectrum")
+    p.add_argument("--fasta", required=True)
+    p.add_argument("--k", type=int)
+    p.add_argument("--buckets", type=int, default=16)
+    p.add_argument("--max-mb", type=float, default=50.0)
+    p.add_argument("--out")
+    p = sub.add_parser("throughput")
+    p.add_argument("--mb", type=float, default=4.0)
+    p.add_argument("--k", type=int)
+    p.add_argument("--markers", type=int, default=200_000)
+    sub.add_parser("settings")
+    p = sub.add_parser("cram-plan", help="print the exact samtools command of a CRAM / BAM source (dry mode; runs nothing)")
+    p.add_argument("--file", required=True)
+    p.add_argument("--reference", required=True, help="the FASTA the file was aligned to (with .fai)")
+    p.add_argument("--sample", default="")
+    p.add_argument("--regions-bed", help="region-first mode: BED of target / control intervals (merged, padded by --pad)")
+    p.add_argument("--pad", type=int, default=1000)
+    p.add_argument("--unmapped", action="store_true", help="region mode: also the unplaced reads ('*')")
+    p.add_argument("--drop-flags", default="0x900")
+    p.add_argument("--require-flags", default="0")
+    p.add_argument("--samtools-threads", type=int, default=6)
+    p = sub.add_parser("control-matrix", help="the required controls of a production call (C01-C19)")
+    p.add_argument("--out")
+    p = sub.add_parser("rebuild", help="rebuild a panel on another assembly version and compare word states")
+    p.add_argument("--targets", required=True)
+    p.add_argument("--reference", required=True)
+    p.add_argument("--old-reference")
+    p.add_argument("--old-panel")
+    p.add_argument("--mask-bed")
+    p.add_argument("--haplotype", action="append")
+    p.add_argument("--k", type=int)
+    p.add_argument("--cache-dir")
+    p.add_argument("--out")
+    args = ap.parse_args(argv)
+    if args.cmd in (None, "selftest"):
+        ok, _ = selftest()
+        return 0 if ok else 1
+    {"discover": cmd_discover, "dosage": cmd_dosage, "profile": cmd_profile, "spectrum": cmd_spectrum,
+     "throughput": cmd_throughput, "settings": cmd_settings, "cram-plan": cmd_cram_plan, "control-matrix": cmd_control_matrix,
+     "rebuild": cmd_rebuild}[args.cmd](args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

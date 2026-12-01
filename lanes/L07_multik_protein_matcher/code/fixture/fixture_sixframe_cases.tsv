@@ -1,0 +1,7 @@
+case_id	query_id	window_id	planted_start0	planted_end0	planted_strand	expect
+POS-forward	SFX_query	SFW_POS-forward	601	1141	+	one + strand segment holds the copy
+POS-reverse	SFX_query	SFW_POS-reverse	900	1440	-	one - strand segment holds the copy
+POS-frameshift	SFX_query	SFW_POS-frameshift	601	1140	+	two frames; ALL_FRAMES stays high, best segment drops
+POS-internal-stop	SFX_query	SFW_POS-internal-stop	601	1141	+	two segments of one frame; ALL_FRAMES stays high
+NEG-random-window	SFX_query	SFW_NEG-random-window	-1	-1	.	no segment with the copy
+NEG-shuffled-decoy-query	SFX_query_shuf	SFW_POS-forward	-1	-1	.	length-matched decoy protein: no segment

@@ -1,0 +1,10 @@
+{
+ "_comment": "Paths the CLI uses when an argument is not given. Edit here; nothing is hard-coded in the code. Reference = corrected assembly fClaHyb v1.0.1, combined Gar + Mac file (hand-off from WL10 and addendum 1, 2026-11-29). reference_sha256 is the value of D:\\fClaHyb_v1.0.1_2026-11-29\\SHA256SUMS.txt: a panel built from this file is refused if the file on disk has another hash. If WL10 builds v1.0.2 (Mac LG15 masked), change path and hash here.",
+ "reference": "D:\\fClaHyb_v1.0.1_2026-11-29\\fClaHyb_v1.0.1_GarMac_LG.fa",
+ "reference_sha256": "3f541018de23b4140b63dd7446f765dbaba56c98ab1834a74f19ca943d84f76a",
+ "haplotypes": {"Gar": "C_gar_", "Mac": "C_mac_"},
+ "background": "own",
+ "exclude_bed": ["F:\\data\\manuscript_ready\\_assembly\\known_assembly_duplicates_2026-10-31.bed"],
+ "exclude_fasta": [],
+ "cache_dir": "D:\\_WL_GFC_SD_closure_2026-11-29_data\\L09_nucleotide_kmer_engine\\cache"
+}

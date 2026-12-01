@@ -1,0 +1,20 @@
+# Target table read by nkmer (TargetSet.from_tsv). One row = one target copy. Lines starting with # are comments.
+# target_id      plain unique string (the copy id of the copy catalogue; F-C08 joins on it)
+# target_type    repeat_unit | gene | sd_block | junction | control | negative | any other string (selects the default estimator)
+#                context = an interval that belongs to the locus but is not a counted copy (e.g. the whole array around the
+#                annotated units, or the homologous copies of the other haplotype): hits inside it are not off-target
+# target_class   panel class (e.g. 5S_FULL, MIR430_HAIRPIN, a family id); SINGLE_COPY = depth / GC control; NEGATIVE = NEG- control
+# contig start0 end   interval on the reference (0-based, half-open); needs --reference with a .fai  -- OR --
+# seq_id         id of the sequence in --targets-fasta (targets without reference coordinates)
+# strand         + or - (information; canonical k-mers do not depend on it)
+# hypothetical   1 = sequence not expected in the reference (e.g. a hypothetical tandem junction)
+# k_role         optional K1..K6 label of method card M129 (kept as a label; never derived by the engine)
+# estimator      optional: direct_q | assembly_ratio | copy_presence | copy_sum (overrides the default of the target type)
+# haplotype      only for a target without coordinates, with a combined reference: the haplotype it belongs to
+#                (interval targets take their haplotype from the contig name: --haplotype Gar=C_gar_ --haplotype Mac=C_mac_)
+# level:<name>   group of the target at each resolution level, coarse to fine (default family, subfamily, locus, copy);
+#                an empty cell = the target has no group at that level; the finest level defaults to target_id.
+#                Groups (HOG / clade / family ids) are INPUT: frozen assignments from the copy catalogue. The engine never determines a group.
+# Nested features (hairpin inside unit inside array) go in SEPARATE tables, one per class; use a context row for the array.
+# A junction target: interval [p - (k - 1), p + (k - 1)) around boundary position p, so every k-mer spans the boundary.
+target_id	target_type	target_class	contig	start0	end	strand	seq_id	hypothetical	k_role	estimator	note	haplotype	level:family	level:subfamily	level:locus	level:copy

@@ -1,0 +1,326 @@
+pair_id	seq_a	seq_b	label	label_class	family_a	family_b	seq_type	evidence
+F01_P1_A__F01_P1_B	F01_P1_A	F01_P1_B	POS-orthologue	POS	F01	F01	protein	synthetic: same planted lineage (standard)
+F01_P1_A_dom__F01_P1_B_dom	F01_P1_A_dom	F01_P1_B_dom	POS-domain	POS	F01	F01	domain	synthetic: same planted lineage
+F01_P1_A__F01_P2_B	F01_P1_A	F01_P2_B	NEG-wrong-paralogue	HARD	F01	F01	protein	synthetic: other planted lineage, homologous (standard)
+F01_P1_A_dom__F01_P2_B_dom	F01_P1_A_dom	F01_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F01	F01	domain	synthetic: other planted lineage, homologous
+F01_P1_A__F01_P1_B_shuf	F01_P1_A	F01_P1_B_shuf	NEG-shuffled	NEG	F01	F01	protein	synthetic: residue-shuffled partner
+F01_P1_A_dom__F01_P1_B_dom_shuf	F01_P1_A_dom	F01_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F01	F01	domain	synthetic: residue-shuffled partner domain
+F01_P2_A__F01_P2_B	F01_P2_A	F01_P2_B	POS-orthologue	POS	F01	F01	protein	synthetic: same planted lineage (standard)
+F01_P2_A_dom__F01_P2_B_dom	F01_P2_A_dom	F01_P2_B_dom	POS-domain	POS	F01	F01	domain	synthetic: same planted lineage
+F01_P2_A__F01_P1_B	F01_P2_A	F01_P1_B	NEG-wrong-paralogue	HARD	F01	F01	protein	synthetic: other planted lineage, homologous (standard)
+F01_P2_A_dom__F01_P1_B_dom	F01_P2_A_dom	F01_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F01	F01	domain	synthetic: other planted lineage, homologous
+F01_P2_A__F01_P2_B_shuf	F01_P2_A	F01_P2_B_shuf	NEG-shuffled	NEG	F01	F01	protein	synthetic: residue-shuffled partner
+F01_P2_A_dom__F01_P2_B_dom_shuf	F01_P2_A_dom	F01_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F01	F01	domain	synthetic: residue-shuffled partner domain
+F01_P1_A__F01_P1_B_trunc	F01_P1_A	F01_P1_B_trunc	POS-truncated	POS	F01	F01	protein	synthetic: first half of the counterpart
+F01_P1_A__F12_P1_B	F01_P1_A	F12_P1_B	NEG-unrelated-lenmatched	NEG	F01	F12	protein	synthetic: other family of the same split, closest length
+F02_P1_A__F02_P1_B	F02_P1_A	F02_P1_B	POS-orthologue	POS	F02	F02	protein	synthetic: same planted lineage (standard)
+F02_P1_A_dom__F02_P1_B_dom	F02_P1_A_dom	F02_P1_B_dom	POS-domain	POS	F02	F02	domain	synthetic: same planted lineage
+F02_P1_A__F02_P2_B	F02_P1_A	F02_P2_B	NEG-wrong-paralogue	HARD	F02	F02	protein	synthetic: other planted lineage, homologous (standard)
+F02_P1_A_dom__F02_P2_B_dom	F02_P1_A_dom	F02_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F02	F02	domain	synthetic: other planted lineage, homologous
+F02_P1_A__F02_P1_B_shuf	F02_P1_A	F02_P1_B_shuf	NEG-shuffled	NEG	F02	F02	protein	synthetic: residue-shuffled partner
+F02_P1_A_dom__F02_P1_B_dom_shuf	F02_P1_A_dom	F02_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F02	F02	domain	synthetic: residue-shuffled partner domain
+F02_P2_A__F02_P2_B	F02_P2_A	F02_P2_B	POS-orthologue	POS	F02	F02	protein	synthetic: same planted lineage (standard)
+F02_P2_A_dom__F02_P2_B_dom	F02_P2_A_dom	F02_P2_B_dom	POS-domain	POS	F02	F02	domain	synthetic: same planted lineage
+F02_P2_A__F02_P1_B	F02_P2_A	F02_P1_B	NEG-wrong-paralogue	HARD	F02	F02	protein	synthetic: other planted lineage, homologous (standard)
+F02_P2_A_dom__F02_P1_B_dom	F02_P2_A_dom	F02_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F02	F02	domain	synthetic: other planted lineage, homologous
+F02_P2_A__F02_P2_B_shuf	F02_P2_A	F02_P2_B_shuf	NEG-shuffled	NEG	F02	F02	protein	synthetic: residue-shuffled partner
+F02_P2_A_dom__F02_P2_B_dom_shuf	F02_P2_A_dom	F02_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F02	F02	domain	synthetic: residue-shuffled partner domain
+F02_P1_A__F02_P1_chim	F02_P1_A	F02_P1_chim	NEG-shared-domain-architecture	HARD	F02	F02	protein	synthetic: family domain inside unrelated flanks
+F02_P1_A__F22_P1_B	F02_P1_A	F22_P1_B	NEG-unrelated-lenmatched	NEG	F02	F22	protein	synthetic: other family of the same split, closest length
+F03_P1_A__F03_P1_B	F03_P1_A	F03_P1_B	POS-orthologue	POS	F03	F03	protein	synthetic: same planted lineage (standard)
+F03_P1_A_dom__F03_P1_B_dom	F03_P1_A_dom	F03_P1_B_dom	POS-domain	POS	F03	F03	domain	synthetic: same planted lineage
+F03_P1_A__F03_P2_B	F03_P1_A	F03_P2_B	NEG-wrong-paralogue	HARD	F03	F03	protein	synthetic: other planted lineage, homologous (standard)
+F03_P1_A_dom__F03_P2_B_dom	F03_P1_A_dom	F03_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F03	F03	domain	synthetic: other planted lineage, homologous
+F03_P1_A__F03_P1_B_shuf	F03_P1_A	F03_P1_B_shuf	NEG-shuffled	NEG	F03	F03	protein	synthetic: residue-shuffled partner
+F03_P1_A_dom__F03_P1_B_dom_shuf	F03_P1_A_dom	F03_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F03	F03	domain	synthetic: residue-shuffled partner domain
+F03_P2_A__F03_P2_B	F03_P2_A	F03_P2_B	POS-orthologue	POS	F03	F03	protein	synthetic: same planted lineage (standard)
+F03_P2_A_dom__F03_P2_B_dom	F03_P2_A_dom	F03_P2_B_dom	POS-domain	POS	F03	F03	domain	synthetic: same planted lineage
+F03_P2_A__F03_P1_B	F03_P2_A	F03_P1_B	NEG-wrong-paralogue	HARD	F03	F03	protein	synthetic: other planted lineage, homologous (standard)
+F03_P2_A_dom__F03_P1_B_dom	F03_P2_A_dom	F03_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F03	F03	domain	synthetic: other planted lineage, homologous
+F03_P2_A__F03_P2_B_shuf	F03_P2_A	F03_P2_B_shuf	NEG-shuffled	NEG	F03	F03	protein	synthetic: residue-shuffled partner
+F03_P2_A_dom__F03_P2_B_dom_shuf	F03_P2_A_dom	F03_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F03	F03	domain	synthetic: residue-shuffled partner domain
+F03_P1_A__F08_P1_B	F03_P1_A	F08_P1_B	NEG-unrelated-lenmatched	NEG	F03	F08	protein	synthetic: other family of the same split, closest length
+F04_P1_A__F04_P1_B	F04_P1_A	F04_P1_B	POS-orthologue	POS	F04	F04	protein	synthetic: same planted lineage (standard)
+F04_P1_A_dom__F04_P1_B_dom	F04_P1_A_dom	F04_P1_B_dom	POS-domain	POS	F04	F04	domain	synthetic: same planted lineage
+F04_P1_A__F04_P2_B	F04_P1_A	F04_P2_B	NEG-wrong-paralogue	HARD	F04	F04	protein	synthetic: other planted lineage, homologous (standard)
+F04_P1_A_dom__F04_P2_B_dom	F04_P1_A_dom	F04_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F04	F04	domain	synthetic: other planted lineage, homologous
+F04_P1_A__F04_P1_B_shuf	F04_P1_A	F04_P1_B_shuf	NEG-shuffled	NEG	F04	F04	protein	synthetic: residue-shuffled partner
+F04_P1_A_dom__F04_P1_B_dom_shuf	F04_P1_A_dom	F04_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F04	F04	domain	synthetic: residue-shuffled partner domain
+F04_P2_A__F04_P2_B	F04_P2_A	F04_P2_B	POS-orthologue	POS	F04	F04	protein	synthetic: same planted lineage (standard)
+F04_P2_A_dom__F04_P2_B_dom	F04_P2_A_dom	F04_P2_B_dom	POS-domain	POS	F04	F04	domain	synthetic: same planted lineage
+F04_P2_A__F04_P1_B	F04_P2_A	F04_P1_B	NEG-wrong-paralogue	HARD	F04	F04	protein	synthetic: other planted lineage, homologous (standard)
+F04_P2_A_dom__F04_P1_B_dom	F04_P2_A_dom	F04_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F04	F04	domain	synthetic: other planted lineage, homologous
+F04_P2_A__F04_P2_B_shuf	F04_P2_A	F04_P2_B_shuf	NEG-shuffled	NEG	F04	F04	protein	synthetic: residue-shuffled partner
+F04_P2_A_dom__F04_P2_B_dom_shuf	F04_P2_A_dom	F04_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F04	F04	domain	synthetic: residue-shuffled partner domain
+F04_P1_A__F23_P1_B	F04_P1_A	F23_P1_B	NEG-unrelated-lenmatched	NEG	F04	F23	protein	synthetic: other family of the same split, closest length
+F05_P1_A__F05_P1_B	F05_P1_A	F05_P1_B	POS-orthologue	POS	F05	F05	protein	synthetic: same planted lineage (standard)
+F05_P1_A_dom__F05_P1_B_dom	F05_P1_A_dom	F05_P1_B_dom	POS-domain	POS	F05	F05	domain	synthetic: same planted lineage
+F05_P1_A__F05_P2_B	F05_P1_A	F05_P2_B	NEG-wrong-paralogue	HARD	F05	F05	protein	synthetic: other planted lineage, homologous (standard)
+F05_P1_A_dom__F05_P2_B_dom	F05_P1_A_dom	F05_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F05	F05	domain	synthetic: other planted lineage, homologous
+F05_P1_A__F05_P1_B_shuf	F05_P1_A	F05_P1_B_shuf	NEG-shuffled	NEG	F05	F05	protein	synthetic: residue-shuffled partner
+F05_P1_A_dom__F05_P1_B_dom_shuf	F05_P1_A_dom	F05_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F05	F05	domain	synthetic: residue-shuffled partner domain
+F05_P2_A__F05_P2_B	F05_P2_A	F05_P2_B	POS-orthologue	POS	F05	F05	protein	synthetic: same planted lineage (standard)
+F05_P2_A_dom__F05_P2_B_dom	F05_P2_A_dom	F05_P2_B_dom	POS-domain	POS	F05	F05	domain	synthetic: same planted lineage
+F05_P2_A__F05_P1_B	F05_P2_A	F05_P1_B	NEG-wrong-paralogue	HARD	F05	F05	protein	synthetic: other planted lineage, homologous (standard)
+F05_P2_A_dom__F05_P1_B_dom	F05_P2_A_dom	F05_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F05	F05	domain	synthetic: other planted lineage, homologous
+F05_P2_A__F05_P2_B_shuf	F05_P2_A	F05_P2_B_shuf	NEG-shuffled	NEG	F05	F05	protein	synthetic: residue-shuffled partner
+F05_P2_A_dom__F05_P2_B_dom_shuf	F05_P2_A_dom	F05_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F05	F05	domain	synthetic: residue-shuffled partner domain
+F05_P1_A__F05_P1_B_trunc	F05_P1_A	F05_P1_B_trunc	POS-truncated	POS	F05	F05	protein	synthetic: first half of the counterpart
+F05_P1_A__F18_P1_B	F05_P1_A	F18_P1_B	NEG-unrelated-lenmatched	NEG	F05	F18	protein	synthetic: other family of the same split, closest length
+F06_P1_A__F06_P1_B	F06_P1_A	F06_P1_B	POS-orthologue	POS	F06	F06	protein	synthetic: same planted lineage (identical_B_copies)
+F06_P1_A_dom__F06_P1_B_dom	F06_P1_A_dom	F06_P1_B_dom	POS-domain	POS	F06	F06	domain	synthetic: same planted lineage
+F06_P1_A__F06_P2_B	F06_P1_A	F06_P2_B	NEG-wrong-paralogue	HARD	F06	F06	protein	synthetic: other planted lineage, homologous (identical_B_copies)
+F06_P1_A_dom__F06_P2_B_dom	F06_P1_A_dom	F06_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F06	F06	domain	synthetic: other planted lineage, homologous
+F06_P1_A__F06_P1_B_shuf	F06_P1_A	F06_P1_B_shuf	NEG-shuffled	NEG	F06	F06	protein	synthetic: residue-shuffled partner
+F06_P1_A_dom__F06_P1_B_dom_shuf	F06_P1_A_dom	F06_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F06	F06	domain	synthetic: residue-shuffled partner domain
+F06_P2_A__F06_P2_B	F06_P2_A	F06_P2_B	POS-orthologue	POS	F06	F06	protein	synthetic: same planted lineage (identical_B_copies)
+F06_P2_A_dom__F06_P2_B_dom	F06_P2_A_dom	F06_P2_B_dom	POS-domain	POS	F06	F06	domain	synthetic: same planted lineage
+F06_P2_A__F06_P1_B	F06_P2_A	F06_P1_B	NEG-wrong-paralogue	HARD	F06	F06	protein	synthetic: other planted lineage, homologous (identical_B_copies)
+F06_P2_A_dom__F06_P1_B_dom	F06_P2_A_dom	F06_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F06	F06	domain	synthetic: other planted lineage, homologous
+F06_P2_A__F06_P2_B_shuf	F06_P2_A	F06_P2_B_shuf	NEG-shuffled	NEG	F06	F06	protein	synthetic: residue-shuffled partner
+F06_P2_A_dom__F06_P2_B_dom_shuf	F06_P2_A_dom	F06_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F06	F06	domain	synthetic: residue-shuffled partner domain
+F06_P1_A__F06_P1_chim	F06_P1_A	F06_P1_chim	NEG-shared-domain-architecture	HARD	F06	F06	protein	synthetic: family domain inside unrelated flanks
+F06_P1_A__F22_P1_B	F06_P1_A	F22_P1_B	NEG-unrelated-lenmatched	NEG	F06	F22	protein	synthetic: other family of the same split, closest length
+F07_P1_A__F07_P1_B	F07_P1_A	F07_P1_B	POS-orthologue	POS	F07	F07	protein	synthetic: same planted lineage (standard)
+F07_P1_A_dom__F07_P1_B_dom	F07_P1_A_dom	F07_P1_B_dom	POS-domain	POS	F07	F07	domain	synthetic: same planted lineage
+F07_P1_A__F07_P2_B	F07_P1_A	F07_P2_B	NEG-wrong-paralogue	HARD	F07	F07	protein	synthetic: other planted lineage, homologous (standard)
+F07_P1_A_dom__F07_P2_B_dom	F07_P1_A_dom	F07_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F07	F07	domain	synthetic: other planted lineage, homologous
+F07_P1_A__F07_P1_B_shuf	F07_P1_A	F07_P1_B_shuf	NEG-shuffled	NEG	F07	F07	protein	synthetic: residue-shuffled partner
+F07_P1_A_dom__F07_P1_B_dom_shuf	F07_P1_A_dom	F07_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F07	F07	domain	synthetic: residue-shuffled partner domain
+F07_P2_A__F07_P2_B	F07_P2_A	F07_P2_B	POS-orthologue	POS	F07	F07	protein	synthetic: same planted lineage (standard)
+F07_P2_A_dom__F07_P2_B_dom	F07_P2_A_dom	F07_P2_B_dom	POS-domain	POS	F07	F07	domain	synthetic: same planted lineage
+F07_P2_A__F07_P1_B	F07_P2_A	F07_P1_B	NEG-wrong-paralogue	HARD	F07	F07	protein	synthetic: other planted lineage, homologous (standard)
+F07_P2_A_dom__F07_P1_B_dom	F07_P2_A_dom	F07_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F07	F07	domain	synthetic: other planted lineage, homologous
+F07_P2_A__F07_P2_B_shuf	F07_P2_A	F07_P2_B_shuf	NEG-shuffled	NEG	F07	F07	protein	synthetic: residue-shuffled partner
+F07_P2_A_dom__F07_P2_B_dom_shuf	F07_P2_A_dom	F07_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F07	F07	domain	synthetic: residue-shuffled partner domain
+F07_P1_A__F14_P1_B	F07_P1_A	F14_P1_B	NEG-unrelated-lenmatched	NEG	F07	F14	protein	synthetic: other family of the same split, closest length
+F08_P1_A__F08_P1_B	F08_P1_A	F08_P1_B	POS-orthologue	POS	F08	F08	protein	synthetic: same planted lineage (standard)
+F08_P1_A_dom__F08_P1_B_dom	F08_P1_A_dom	F08_P1_B_dom	POS-domain	POS	F08	F08	domain	synthetic: same planted lineage
+F08_P1_A__F08_P2_B	F08_P1_A	F08_P2_B	NEG-wrong-paralogue	HARD	F08	F08	protein	synthetic: other planted lineage, homologous (standard)
+F08_P1_A_dom__F08_P2_B_dom	F08_P1_A_dom	F08_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F08	F08	domain	synthetic: other planted lineage, homologous
+F08_P1_A__F08_P1_B_shuf	F08_P1_A	F08_P1_B_shuf	NEG-shuffled	NEG	F08	F08	protein	synthetic: residue-shuffled partner
+F08_P1_A_dom__F08_P1_B_dom_shuf	F08_P1_A_dom	F08_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F08	F08	domain	synthetic: residue-shuffled partner domain
+F08_P2_A__F08_P2_B	F08_P2_A	F08_P2_B	POS-orthologue	POS	F08	F08	protein	synthetic: same planted lineage (standard)
+F08_P2_A_dom__F08_P2_B_dom	F08_P2_A_dom	F08_P2_B_dom	POS-domain	POS	F08	F08	domain	synthetic: same planted lineage
+F08_P2_A__F08_P1_B	F08_P2_A	F08_P1_B	NEG-wrong-paralogue	HARD	F08	F08	protein	synthetic: other planted lineage, homologous (standard)
+F08_P2_A_dom__F08_P1_B_dom	F08_P2_A_dom	F08_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F08	F08	domain	synthetic: other planted lineage, homologous
+F08_P2_A__F08_P2_B_shuf	F08_P2_A	F08_P2_B_shuf	NEG-shuffled	NEG	F08	F08	protein	synthetic: residue-shuffled partner
+F08_P2_A_dom__F08_P2_B_dom_shuf	F08_P2_A_dom	F08_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F08	F08	domain	synthetic: residue-shuffled partner domain
+F08_P1_A__F19_P1_B	F08_P1_A	F19_P1_B	NEG-unrelated-lenmatched	NEG	F08	F19	protein	synthetic: other family of the same split, closest length
+F09_P1_A__F09_P1_B	F09_P1_A	F09_P1_B	POS-orthologue	POS	F09	F09	protein	synthetic: same planted lineage (standard)
+F09_P1_A_dom__F09_P1_B_dom	F09_P1_A_dom	F09_P1_B_dom	POS-domain	POS	F09	F09	domain	synthetic: same planted lineage
+F09_P1_A__F09_P2_B	F09_P1_A	F09_P2_B	NEG-wrong-paralogue	HARD	F09	F09	protein	synthetic: other planted lineage, homologous (standard)
+F09_P1_A_dom__F09_P2_B_dom	F09_P1_A_dom	F09_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F09	F09	domain	synthetic: other planted lineage, homologous
+F09_P1_A__F09_P1_B_shuf	F09_P1_A	F09_P1_B_shuf	NEG-shuffled	NEG	F09	F09	protein	synthetic: residue-shuffled partner
+F09_P1_A_dom__F09_P1_B_dom_shuf	F09_P1_A_dom	F09_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F09	F09	domain	synthetic: residue-shuffled partner domain
+F09_P2_A__F09_P2_B	F09_P2_A	F09_P2_B	POS-orthologue	POS	F09	F09	protein	synthetic: same planted lineage (standard)
+F09_P2_A_dom__F09_P2_B_dom	F09_P2_A_dom	F09_P2_B_dom	POS-domain	POS	F09	F09	domain	synthetic: same planted lineage
+F09_P2_A__F09_P1_B	F09_P2_A	F09_P1_B	NEG-wrong-paralogue	HARD	F09	F09	protein	synthetic: other planted lineage, homologous (standard)
+F09_P2_A_dom__F09_P1_B_dom	F09_P2_A_dom	F09_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F09	F09	domain	synthetic: other planted lineage, homologous
+F09_P2_A__F09_P2_B_shuf	F09_P2_A	F09_P2_B_shuf	NEG-shuffled	NEG	F09	F09	protein	synthetic: residue-shuffled partner
+F09_P2_A_dom__F09_P2_B_dom_shuf	F09_P2_A_dom	F09_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F09	F09	domain	synthetic: residue-shuffled partner domain
+F09_P1_A__F09_P1_B_trunc	F09_P1_A	F09_P1_B_trunc	POS-truncated	POS	F09	F09	protein	synthetic: first half of the counterpart
+F09_P1_A__F10_P1_B	F09_P1_A	F10_P1_B	NEG-unrelated-lenmatched	NEG	F09	F10	protein	synthetic: other family of the same split, closest length
+F10_P1_A__F10_P1_B	F10_P1_A	F10_P1_B	POS-orthologue	POS	F10	F10	protein	synthetic: same planted lineage (standard)
+F10_P1_A_dom__F10_P1_B_dom	F10_P1_A_dom	F10_P1_B_dom	POS-domain	POS	F10	F10	domain	synthetic: same planted lineage
+F10_P1_A__F10_P2_B	F10_P1_A	F10_P2_B	NEG-wrong-paralogue	HARD	F10	F10	protein	synthetic: other planted lineage, homologous (standard)
+F10_P1_A_dom__F10_P2_B_dom	F10_P1_A_dom	F10_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F10	F10	domain	synthetic: other planted lineage, homologous
+F10_P1_A__F10_P1_B_shuf	F10_P1_A	F10_P1_B_shuf	NEG-shuffled	NEG	F10	F10	protein	synthetic: residue-shuffled partner
+F10_P1_A_dom__F10_P1_B_dom_shuf	F10_P1_A_dom	F10_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F10	F10	domain	synthetic: residue-shuffled partner domain
+F10_P2_A__F10_P2_B	F10_P2_A	F10_P2_B	POS-orthologue	POS	F10	F10	protein	synthetic: same planted lineage (standard)
+F10_P2_A_dom__F10_P2_B_dom	F10_P2_A_dom	F10_P2_B_dom	POS-domain	POS	F10	F10	domain	synthetic: same planted lineage
+F10_P2_A__F10_P1_B	F10_P2_A	F10_P1_B	NEG-wrong-paralogue	HARD	F10	F10	protein	synthetic: other planted lineage, homologous (standard)
+F10_P2_A_dom__F10_P1_B_dom	F10_P2_A_dom	F10_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F10	F10	domain	synthetic: other planted lineage, homologous
+F10_P2_A__F10_P2_B_shuf	F10_P2_A	F10_P2_B_shuf	NEG-shuffled	NEG	F10	F10	protein	synthetic: residue-shuffled partner
+F10_P2_A_dom__F10_P2_B_dom_shuf	F10_P2_A_dom	F10_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F10	F10	domain	synthetic: residue-shuffled partner domain
+F10_P1_A__F10_P1_chim	F10_P1_A	F10_P1_chim	NEG-shared-domain-architecture	HARD	F10	F10	protein	synthetic: family domain inside unrelated flanks
+F10_P1_A__F18_P1_B	F10_P1_A	F18_P1_B	NEG-unrelated-lenmatched	NEG	F10	F18	protein	synthetic: other family of the same split, closest length
+F11_P1_A__F11_P1_B	F11_P1_A	F11_P1_B	POS-orthologue	POS	F11	F11	protein	synthetic: same planted lineage (standard)
+F11_P1_A_dom__F11_P1_B_dom	F11_P1_A_dom	F11_P1_B_dom	POS-domain	POS	F11	F11	domain	synthetic: same planted lineage
+F11_P1_A__F11_P2_B	F11_P1_A	F11_P2_B	NEG-wrong-paralogue	HARD	F11	F11	protein	synthetic: other planted lineage, homologous (standard)
+F11_P1_A_dom__F11_P2_B_dom	F11_P1_A_dom	F11_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F11	F11	domain	synthetic: other planted lineage, homologous
+F11_P1_A__F11_P1_B_shuf	F11_P1_A	F11_P1_B_shuf	NEG-shuffled	NEG	F11	F11	protein	synthetic: residue-shuffled partner
+F11_P1_A_dom__F11_P1_B_dom_shuf	F11_P1_A_dom	F11_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F11	F11	domain	synthetic: residue-shuffled partner domain
+F11_P2_A__F11_P2_B	F11_P2_A	F11_P2_B	POS-orthologue	POS	F11	F11	protein	synthetic: same planted lineage (standard)
+F11_P2_A_dom__F11_P2_B_dom	F11_P2_A_dom	F11_P2_B_dom	POS-domain	POS	F11	F11	domain	synthetic: same planted lineage
+F11_P2_A__F11_P1_B	F11_P2_A	F11_P1_B	NEG-wrong-paralogue	HARD	F11	F11	protein	synthetic: other planted lineage, homologous (standard)
+F11_P2_A_dom__F11_P1_B_dom	F11_P2_A_dom	F11_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F11	F11	domain	synthetic: other planted lineage, homologous
+F11_P2_A__F11_P2_B_shuf	F11_P2_A	F11_P2_B_shuf	NEG-shuffled	NEG	F11	F11	protein	synthetic: residue-shuffled partner
+F11_P2_A_dom__F11_P2_B_dom_shuf	F11_P2_A_dom	F11_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F11	F11	domain	synthetic: residue-shuffled partner domain
+F11_P1_A__F13_P1_B	F11_P1_A	F13_P1_B	NEG-unrelated-lenmatched	NEG	F11	F13	protein	synthetic: other family of the same split, closest length
+F12_P1_A__F12_P1_B	F12_P1_A	F12_P1_B	POS-orthologue	POS	F12	F12	protein	synthetic: same planted lineage (recent_duplicate)
+F12_P1_A_dom__F12_P1_B_dom	F12_P1_A_dom	F12_P1_B_dom	POS-domain	POS	F12	F12	domain	synthetic: same planted lineage
+F12_P1_A__F12_P2_B	F12_P1_A	F12_P2_B	NEG-wrong-paralogue	HARD	F12	F12	protein	synthetic: other planted lineage, homologous (recent_duplicate)
+F12_P1_A_dom__F12_P2_B_dom	F12_P1_A_dom	F12_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F12	F12	domain	synthetic: other planted lineage, homologous
+F12_P1_A__F12_P1_B_shuf	F12_P1_A	F12_P1_B_shuf	NEG-shuffled	NEG	F12	F12	protein	synthetic: residue-shuffled partner
+F12_P1_A_dom__F12_P1_B_dom_shuf	F12_P1_A_dom	F12_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F12	F12	domain	synthetic: residue-shuffled partner domain
+F12_P2_A__F12_P2_B	F12_P2_A	F12_P2_B	POS-orthologue	POS	F12	F12	protein	synthetic: same planted lineage (recent_duplicate)
+F12_P2_A_dom__F12_P2_B_dom	F12_P2_A_dom	F12_P2_B_dom	POS-domain	POS	F12	F12	domain	synthetic: same planted lineage
+F12_P2_A__F12_P1_B	F12_P2_A	F12_P1_B	NEG-wrong-paralogue	HARD	F12	F12	protein	synthetic: other planted lineage, homologous (recent_duplicate)
+F12_P2_A_dom__F12_P1_B_dom	F12_P2_A_dom	F12_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F12	F12	domain	synthetic: other planted lineage, homologous
+F12_P2_A__F12_P2_B_shuf	F12_P2_A	F12_P2_B_shuf	NEG-shuffled	NEG	F12	F12	protein	synthetic: residue-shuffled partner
+F12_P2_A_dom__F12_P2_B_dom_shuf	F12_P2_A_dom	F12_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F12	F12	domain	synthetic: residue-shuffled partner domain
+F12_P1_A__F01_P1_B	F12_P1_A	F01_P1_B	NEG-unrelated-lenmatched	NEG	F12	F01	protein	synthetic: other family of the same split, closest length
+F13_P1_A__F13_P1_B	F13_P1_A	F13_P1_B	POS-orthologue	POS	F13	F13	protein	synthetic: same planted lineage (standard)
+F13_P1_A_dom__F13_P1_B_dom	F13_P1_A_dom	F13_P1_B_dom	POS-domain	POS	F13	F13	domain	synthetic: same planted lineage
+F13_P1_A__F13_P2_B	F13_P1_A	F13_P2_B	NEG-wrong-paralogue	HARD	F13	F13	protein	synthetic: other planted lineage, homologous (standard)
+F13_P1_A_dom__F13_P2_B_dom	F13_P1_A_dom	F13_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F13	F13	domain	synthetic: other planted lineage, homologous
+F13_P1_A__F13_P1_B_shuf	F13_P1_A	F13_P1_B_shuf	NEG-shuffled	NEG	F13	F13	protein	synthetic: residue-shuffled partner
+F13_P1_A_dom__F13_P1_B_dom_shuf	F13_P1_A_dom	F13_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F13	F13	domain	synthetic: residue-shuffled partner domain
+F13_P2_A__F13_P2_B	F13_P2_A	F13_P2_B	POS-orthologue	POS	F13	F13	protein	synthetic: same planted lineage (standard)
+F13_P2_A_dom__F13_P2_B_dom	F13_P2_A_dom	F13_P2_B_dom	POS-domain	POS	F13	F13	domain	synthetic: same planted lineage
+F13_P2_A__F13_P1_B	F13_P2_A	F13_P1_B	NEG-wrong-paralogue	HARD	F13	F13	protein	synthetic: other planted lineage, homologous (standard)
+F13_P2_A_dom__F13_P1_B_dom	F13_P2_A_dom	F13_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F13	F13	domain	synthetic: other planted lineage, homologous
+F13_P2_A__F13_P2_B_shuf	F13_P2_A	F13_P2_B_shuf	NEG-shuffled	NEG	F13	F13	protein	synthetic: residue-shuffled partner
+F13_P2_A_dom__F13_P2_B_dom_shuf	F13_P2_A_dom	F13_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F13	F13	domain	synthetic: residue-shuffled partner domain
+F13_P1_A__F13_P1_B_trunc	F13_P1_A	F13_P1_B_trunc	POS-truncated	POS	F13	F13	protein	synthetic: first half of the counterpart
+F13_P1_A__F11_P1_B	F13_P1_A	F11_P1_B	NEG-unrelated-lenmatched	NEG	F13	F11	protein	synthetic: other family of the same split, closest length
+F14_P1_A__F14_P1_B	F14_P1_A	F14_P1_B	POS-orthologue	POS	F14	F14	protein	synthetic: same planted lineage (standard)
+F14_P1_A_dom__F14_P1_B_dom	F14_P1_A_dom	F14_P1_B_dom	POS-domain	POS	F14	F14	domain	synthetic: same planted lineage
+F14_P1_A__F14_P2_B	F14_P1_A	F14_P2_B	NEG-wrong-paralogue	HARD	F14	F14	protein	synthetic: other planted lineage, homologous (standard)
+F14_P1_A_dom__F14_P2_B_dom	F14_P1_A_dom	F14_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F14	F14	domain	synthetic: other planted lineage, homologous
+F14_P1_A__F14_P1_B_shuf	F14_P1_A	F14_P1_B_shuf	NEG-shuffled	NEG	F14	F14	protein	synthetic: residue-shuffled partner
+F14_P1_A_dom__F14_P1_B_dom_shuf	F14_P1_A_dom	F14_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F14	F14	domain	synthetic: residue-shuffled partner domain
+F14_P2_A__F14_P2_B	F14_P2_A	F14_P2_B	POS-orthologue	POS	F14	F14	protein	synthetic: same planted lineage (standard)
+F14_P2_A_dom__F14_P2_B_dom	F14_P2_A_dom	F14_P2_B_dom	POS-domain	POS	F14	F14	domain	synthetic: same planted lineage
+F14_P2_A__F14_P1_B	F14_P2_A	F14_P1_B	NEG-wrong-paralogue	HARD	F14	F14	protein	synthetic: other planted lineage, homologous (standard)
+F14_P2_A_dom__F14_P1_B_dom	F14_P2_A_dom	F14_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F14	F14	domain	synthetic: other planted lineage, homologous
+F14_P2_A__F14_P2_B_shuf	F14_P2_A	F14_P2_B_shuf	NEG-shuffled	NEG	F14	F14	protein	synthetic: residue-shuffled partner
+F14_P2_A_dom__F14_P2_B_dom_shuf	F14_P2_A_dom	F14_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F14	F14	domain	synthetic: residue-shuffled partner domain
+F14_P1_A__F14_P1_chim	F14_P1_A	F14_P1_chim	NEG-shared-domain-architecture	HARD	F14	F14	protein	synthetic: family domain inside unrelated flanks
+F14_P1_A__F07_P1_B	F14_P1_A	F07_P1_B	NEG-unrelated-lenmatched	NEG	F14	F07	protein	synthetic: other family of the same split, closest length
+F15_P1_A__F15_P1_B	F15_P1_A	F15_P1_B	POS-orthologue	POS	F15	F15	protein	synthetic: same planted lineage (standard)
+F15_P1_A_dom__F15_P1_B_dom	F15_P1_A_dom	F15_P1_B_dom	POS-domain	POS	F15	F15	domain	synthetic: same planted lineage
+F15_P1_A__F15_P2_B	F15_P1_A	F15_P2_B	NEG-wrong-paralogue	HARD	F15	F15	protein	synthetic: other planted lineage, homologous (standard)
+F15_P1_A_dom__F15_P2_B_dom	F15_P1_A_dom	F15_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F15	F15	domain	synthetic: other planted lineage, homologous
+F15_P1_A__F15_P1_B_shuf	F15_P1_A	F15_P1_B_shuf	NEG-shuffled	NEG	F15	F15	protein	synthetic: residue-shuffled partner
+F15_P1_A_dom__F15_P1_B_dom_shuf	F15_P1_A_dom	F15_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F15	F15	domain	synthetic: residue-shuffled partner domain
+F15_P2_A__F15_P2_B	F15_P2_A	F15_P2_B	POS-orthologue	POS	F15	F15	protein	synthetic: same planted lineage (standard)
+F15_P2_A_dom__F15_P2_B_dom	F15_P2_A_dom	F15_P2_B_dom	POS-domain	POS	F15	F15	domain	synthetic: same planted lineage
+F15_P2_A__F15_P1_B	F15_P2_A	F15_P1_B	NEG-wrong-paralogue	HARD	F15	F15	protein	synthetic: other planted lineage, homologous (standard)
+F15_P2_A_dom__F15_P1_B_dom	F15_P2_A_dom	F15_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F15	F15	domain	synthetic: other planted lineage, homologous
+F15_P2_A__F15_P2_B_shuf	F15_P2_A	F15_P2_B_shuf	NEG-shuffled	NEG	F15	F15	protein	synthetic: residue-shuffled partner
+F15_P2_A_dom__F15_P2_B_dom_shuf	F15_P2_A_dom	F15_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F15	F15	domain	synthetic: residue-shuffled partner domain
+F15_P1_A__F13_P1_B	F15_P1_A	F13_P1_B	NEG-unrelated-lenmatched	NEG	F15	F13	protein	synthetic: other family of the same split, closest length
+F16_P1_A__F16_P1_B	F16_P1_A	F16_P1_B	POS-orthologue	POS	F16	F16	protein	synthetic: same planted lineage (standard)
+F16_P1_A_dom__F16_P1_B_dom	F16_P1_A_dom	F16_P1_B_dom	POS-domain	POS	F16	F16	domain	synthetic: same planted lineage
+F16_P1_A__F16_P2_B	F16_P1_A	F16_P2_B	NEG-wrong-paralogue	HARD	F16	F16	protein	synthetic: other planted lineage, homologous (standard)
+F16_P1_A_dom__F16_P2_B_dom	F16_P1_A_dom	F16_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F16	F16	domain	synthetic: other planted lineage, homologous
+F16_P1_A__F16_P1_B_shuf	F16_P1_A	F16_P1_B_shuf	NEG-shuffled	NEG	F16	F16	protein	synthetic: residue-shuffled partner
+F16_P1_A_dom__F16_P1_B_dom_shuf	F16_P1_A_dom	F16_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F16	F16	domain	synthetic: residue-shuffled partner domain
+F16_P2_A__F16_P2_B	F16_P2_A	F16_P2_B	POS-orthologue	POS	F16	F16	protein	synthetic: same planted lineage (standard)
+F16_P2_A_dom__F16_P2_B_dom	F16_P2_A_dom	F16_P2_B_dom	POS-domain	POS	F16	F16	domain	synthetic: same planted lineage
+F16_P2_A__F16_P1_B	F16_P2_A	F16_P1_B	NEG-wrong-paralogue	HARD	F16	F16	protein	synthetic: other planted lineage, homologous (standard)
+F16_P2_A_dom__F16_P1_B_dom	F16_P2_A_dom	F16_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F16	F16	domain	synthetic: other planted lineage, homologous
+F16_P2_A__F16_P2_B_shuf	F16_P2_A	F16_P2_B_shuf	NEG-shuffled	NEG	F16	F16	protein	synthetic: residue-shuffled partner
+F16_P2_A_dom__F16_P2_B_dom_shuf	F16_P2_A_dom	F16_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F16	F16	domain	synthetic: residue-shuffled partner domain
+F16_P1_A__F19_P1_B	F16_P1_A	F19_P1_B	NEG-unrelated-lenmatched	NEG	F16	F19	protein	synthetic: other family of the same split, closest length
+F17_P1_A__F17_P1_B	F17_P1_A	F17_P1_B	POS-orthologue	POS	F17	F17	protein	synthetic: same planted lineage (standard)
+F17_P1_A_dom__F17_P1_B_dom	F17_P1_A_dom	F17_P1_B_dom	POS-domain	POS	F17	F17	domain	synthetic: same planted lineage
+F17_P1_A__F17_P2_B	F17_P1_A	F17_P2_B	NEG-wrong-paralogue	HARD	F17	F17	protein	synthetic: other planted lineage, homologous (standard)
+F17_P1_A_dom__F17_P2_B_dom	F17_P1_A_dom	F17_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F17	F17	domain	synthetic: other planted lineage, homologous
+F17_P1_A__F17_P1_B_shuf	F17_P1_A	F17_P1_B_shuf	NEG-shuffled	NEG	F17	F17	protein	synthetic: residue-shuffled partner
+F17_P1_A_dom__F17_P1_B_dom_shuf	F17_P1_A_dom	F17_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F17	F17	domain	synthetic: residue-shuffled partner domain
+F17_P2_A__F17_P2_B	F17_P2_A	F17_P2_B	POS-orthologue	POS	F17	F17	protein	synthetic: same planted lineage (standard)
+F17_P2_A_dom__F17_P2_B_dom	F17_P2_A_dom	F17_P2_B_dom	POS-domain	POS	F17	F17	domain	synthetic: same planted lineage
+F17_P2_A__F17_P1_B	F17_P2_A	F17_P1_B	NEG-wrong-paralogue	HARD	F17	F17	protein	synthetic: other planted lineage, homologous (standard)
+F17_P2_A_dom__F17_P1_B_dom	F17_P2_A_dom	F17_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F17	F17	domain	synthetic: other planted lineage, homologous
+F17_P2_A__F17_P2_B_shuf	F17_P2_A	F17_P2_B_shuf	NEG-shuffled	NEG	F17	F17	protein	synthetic: residue-shuffled partner
+F17_P2_A_dom__F17_P2_B_dom_shuf	F17_P2_A_dom	F17_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F17	F17	domain	synthetic: residue-shuffled partner domain
+F17_P1_A__F17_P1_B_trunc	F17_P1_A	F17_P1_B_trunc	POS-truncated	POS	F17	F17	protein	synthetic: first half of the counterpart
+F17_P1_A__F24_P1_B	F17_P1_A	F24_P1_B	NEG-unrelated-lenmatched	NEG	F17	F24	protein	synthetic: other family of the same split, closest length
+F18_P1_A__F18_P1_B	F18_P1_A	F18_P1_B	POS-orthologue	POS	F18	F18	protein	synthetic: same planted lineage (identical_B_copies)
+F18_P1_A_dom__F18_P1_B_dom	F18_P1_A_dom	F18_P1_B_dom	POS-domain	POS	F18	F18	domain	synthetic: same planted lineage
+F18_P1_A__F18_P2_B	F18_P1_A	F18_P2_B	NEG-wrong-paralogue	HARD	F18	F18	protein	synthetic: other planted lineage, homologous (identical_B_copies)
+F18_P1_A_dom__F18_P2_B_dom	F18_P1_A_dom	F18_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F18	F18	domain	synthetic: other planted lineage, homologous
+F18_P1_A__F18_P1_B_shuf	F18_P1_A	F18_P1_B_shuf	NEG-shuffled	NEG	F18	F18	protein	synthetic: residue-shuffled partner
+F18_P1_A_dom__F18_P1_B_dom_shuf	F18_P1_A_dom	F18_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F18	F18	domain	synthetic: residue-shuffled partner domain
+F18_P2_A__F18_P2_B	F18_P2_A	F18_P2_B	POS-orthologue	POS	F18	F18	protein	synthetic: same planted lineage (identical_B_copies)
+F18_P2_A_dom__F18_P2_B_dom	F18_P2_A_dom	F18_P2_B_dom	POS-domain	POS	F18	F18	domain	synthetic: same planted lineage
+F18_P2_A__F18_P1_B	F18_P2_A	F18_P1_B	NEG-wrong-paralogue	HARD	F18	F18	protein	synthetic: other planted lineage, homologous (identical_B_copies)
+F18_P2_A_dom__F18_P1_B_dom	F18_P2_A_dom	F18_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F18	F18	domain	synthetic: other planted lineage, homologous
+F18_P2_A__F18_P2_B_shuf	F18_P2_A	F18_P2_B_shuf	NEG-shuffled	NEG	F18	F18	protein	synthetic: residue-shuffled partner
+F18_P2_A_dom__F18_P2_B_dom_shuf	F18_P2_A_dom	F18_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F18	F18	domain	synthetic: residue-shuffled partner domain
+F18_P1_A__F18_P1_chim	F18_P1_A	F18_P1_chim	NEG-shared-domain-architecture	HARD	F18	F18	protein	synthetic: family domain inside unrelated flanks
+F18_P1_A__F10_P1_B	F18_P1_A	F10_P1_B	NEG-unrelated-lenmatched	NEG	F18	F10	protein	synthetic: other family of the same split, closest length
+F19_P1_A__F19_P1_B	F19_P1_A	F19_P1_B	POS-orthologue	POS	F19	F19	protein	synthetic: same planted lineage (standard)
+F19_P1_A_dom__F19_P1_B_dom	F19_P1_A_dom	F19_P1_B_dom	POS-domain	POS	F19	F19	domain	synthetic: same planted lineage
+F19_P1_A__F19_P2_B	F19_P1_A	F19_P2_B	NEG-wrong-paralogue	HARD	F19	F19	protein	synthetic: other planted lineage, homologous (standard)
+F19_P1_A_dom__F19_P2_B_dom	F19_P1_A_dom	F19_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F19	F19	domain	synthetic: other planted lineage, homologous
+F19_P1_A__F19_P1_B_shuf	F19_P1_A	F19_P1_B_shuf	NEG-shuffled	NEG	F19	F19	protein	synthetic: residue-shuffled partner
+F19_P1_A_dom__F19_P1_B_dom_shuf	F19_P1_A_dom	F19_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F19	F19	domain	synthetic: residue-shuffled partner domain
+F19_P2_A__F19_P2_B	F19_P2_A	F19_P2_B	POS-orthologue	POS	F19	F19	protein	synthetic: same planted lineage (standard)
+F19_P2_A_dom__F19_P2_B_dom	F19_P2_A_dom	F19_P2_B_dom	POS-domain	POS	F19	F19	domain	synthetic: same planted lineage
+F19_P2_A__F19_P1_B	F19_P2_A	F19_P1_B	NEG-wrong-paralogue	HARD	F19	F19	protein	synthetic: other planted lineage, homologous (standard)
+F19_P2_A_dom__F19_P1_B_dom	F19_P2_A_dom	F19_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F19	F19	domain	synthetic: other planted lineage, homologous
+F19_P2_A__F19_P2_B_shuf	F19_P2_A	F19_P2_B_shuf	NEG-shuffled	NEG	F19	F19	protein	synthetic: residue-shuffled partner
+F19_P2_A_dom__F19_P2_B_dom_shuf	F19_P2_A_dom	F19_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F19	F19	domain	synthetic: residue-shuffled partner domain
+F19_P1_A__F16_P1_B	F19_P1_A	F16_P1_B	NEG-unrelated-lenmatched	NEG	F19	F16	protein	synthetic: other family of the same split, closest length
+F20_P1_A__F20_P1_B	F20_P1_A	F20_P1_B	POS-orthologue	POS	F20	F20	protein	synthetic: same planted lineage (standard)
+F20_P1_A_dom__F20_P1_B_dom	F20_P1_A_dom	F20_P1_B_dom	POS-domain	POS	F20	F20	domain	synthetic: same planted lineage
+F20_P1_A__F20_P2_B	F20_P1_A	F20_P2_B	NEG-wrong-paralogue	HARD	F20	F20	protein	synthetic: other planted lineage, homologous (standard)
+F20_P1_A_dom__F20_P2_B_dom	F20_P1_A_dom	F20_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F20	F20	domain	synthetic: other planted lineage, homologous
+F20_P1_A__F20_P1_B_shuf	F20_P1_A	F20_P1_B_shuf	NEG-shuffled	NEG	F20	F20	protein	synthetic: residue-shuffled partner
+F20_P1_A_dom__F20_P1_B_dom_shuf	F20_P1_A_dom	F20_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F20	F20	domain	synthetic: residue-shuffled partner domain
+F20_P2_A__F20_P2_B	F20_P2_A	F20_P2_B	POS-orthologue	POS	F20	F20	protein	synthetic: same planted lineage (standard)
+F20_P2_A_dom__F20_P2_B_dom	F20_P2_A_dom	F20_P2_B_dom	POS-domain	POS	F20	F20	domain	synthetic: same planted lineage
+F20_P2_A__F20_P1_B	F20_P2_A	F20_P1_B	NEG-wrong-paralogue	HARD	F20	F20	protein	synthetic: other planted lineage, homologous (standard)
+F20_P2_A_dom__F20_P1_B_dom	F20_P2_A_dom	F20_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F20	F20	domain	synthetic: other planted lineage, homologous
+F20_P2_A__F20_P2_B_shuf	F20_P2_A	F20_P2_B_shuf	NEG-shuffled	NEG	F20	F20	protein	synthetic: residue-shuffled partner
+F20_P2_A_dom__F20_P2_B_dom_shuf	F20_P2_A_dom	F20_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F20	F20	domain	synthetic: residue-shuffled partner domain
+F20_P1_A__F12_P1_B	F20_P1_A	F12_P1_B	NEG-unrelated-lenmatched	NEG	F20	F12	protein	synthetic: other family of the same split, closest length
+F21_P1_A__F21_P1_B	F21_P1_A	F21_P1_B	POS-orthologue	POS	F21	F21	protein	synthetic: same planted lineage (standard)
+F21_P1_A_dom__F21_P1_B_dom	F21_P1_A_dom	F21_P1_B_dom	POS-domain	POS	F21	F21	domain	synthetic: same planted lineage
+F21_P1_A__F21_P2_B	F21_P1_A	F21_P2_B	NEG-wrong-paralogue	HARD	F21	F21	protein	synthetic: other planted lineage, homologous (standard)
+F21_P1_A_dom__F21_P2_B_dom	F21_P1_A_dom	F21_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F21	F21	domain	synthetic: other planted lineage, homologous
+F21_P1_A__F21_P1_B_shuf	F21_P1_A	F21_P1_B_shuf	NEG-shuffled	NEG	F21	F21	protein	synthetic: residue-shuffled partner
+F21_P1_A_dom__F21_P1_B_dom_shuf	F21_P1_A_dom	F21_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F21	F21	domain	synthetic: residue-shuffled partner domain
+F21_P2_A__F21_P2_B	F21_P2_A	F21_P2_B	POS-orthologue	POS	F21	F21	protein	synthetic: same planted lineage (standard)
+F21_P2_A_dom__F21_P2_B_dom	F21_P2_A_dom	F21_P2_B_dom	POS-domain	POS	F21	F21	domain	synthetic: same planted lineage
+F21_P2_A__F21_P1_B	F21_P2_A	F21_P1_B	NEG-wrong-paralogue	HARD	F21	F21	protein	synthetic: other planted lineage, homologous (standard)
+F21_P2_A_dom__F21_P1_B_dom	F21_P2_A_dom	F21_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F21	F21	domain	synthetic: other planted lineage, homologous
+F21_P2_A__F21_P2_B_shuf	F21_P2_A	F21_P2_B_shuf	NEG-shuffled	NEG	F21	F21	protein	synthetic: residue-shuffled partner
+F21_P2_A_dom__F21_P2_B_dom_shuf	F21_P2_A_dom	F21_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F21	F21	domain	synthetic: residue-shuffled partner domain
+F21_P1_A__F21_P1_B_trunc	F21_P1_A	F21_P1_B_trunc	POS-truncated	POS	F21	F21	protein	synthetic: first half of the counterpart
+F21_P1_A__F11_P1_B	F21_P1_A	F11_P1_B	NEG-unrelated-lenmatched	NEG	F21	F11	protein	synthetic: other family of the same split, closest length
+F22_P1_A__F22_P1_B	F22_P1_A	F22_P1_B	POS-orthologue	POS	F22	F22	protein	synthetic: same planted lineage (standard)
+F22_P1_A_dom__F22_P1_B_dom	F22_P1_A_dom	F22_P1_B_dom	POS-domain	POS	F22	F22	domain	synthetic: same planted lineage
+F22_P1_A__F22_P2_B	F22_P1_A	F22_P2_B	NEG-wrong-paralogue	HARD	F22	F22	protein	synthetic: other planted lineage, homologous (standard)
+F22_P1_A_dom__F22_P2_B_dom	F22_P1_A_dom	F22_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F22	F22	domain	synthetic: other planted lineage, homologous
+F22_P1_A__F22_P1_B_shuf	F22_P1_A	F22_P1_B_shuf	NEG-shuffled	NEG	F22	F22	protein	synthetic: residue-shuffled partner
+F22_P1_A_dom__F22_P1_B_dom_shuf	F22_P1_A_dom	F22_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F22	F22	domain	synthetic: residue-shuffled partner domain
+F22_P2_A__F22_P2_B	F22_P2_A	F22_P2_B	POS-orthologue	POS	F22	F22	protein	synthetic: same planted lineage (standard)
+F22_P2_A_dom__F22_P2_B_dom	F22_P2_A_dom	F22_P2_B_dom	POS-domain	POS	F22	F22	domain	synthetic: same planted lineage
+F22_P2_A__F22_P1_B	F22_P2_A	F22_P1_B	NEG-wrong-paralogue	HARD	F22	F22	protein	synthetic: other planted lineage, homologous (standard)
+F22_P2_A_dom__F22_P1_B_dom	F22_P2_A_dom	F22_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F22	F22	domain	synthetic: other planted lineage, homologous
+F22_P2_A__F22_P2_B_shuf	F22_P2_A	F22_P2_B_shuf	NEG-shuffled	NEG	F22	F22	protein	synthetic: residue-shuffled partner
+F22_P2_A_dom__F22_P2_B_dom_shuf	F22_P2_A_dom	F22_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F22	F22	domain	synthetic: residue-shuffled partner domain
+F22_P1_A__F22_P1_chim	F22_P1_A	F22_P1_chim	NEG-shared-domain-architecture	HARD	F22	F22	protein	synthetic: family domain inside unrelated flanks
+F22_P1_A__F06_P1_B	F22_P1_A	F06_P1_B	NEG-unrelated-lenmatched	NEG	F22	F06	protein	synthetic: other family of the same split, closest length
+F23_P1_A__F23_P1_B	F23_P1_A	F23_P1_B	POS-orthologue	POS	F23	F23	protein	synthetic: same planted lineage (standard)
+F23_P1_A_dom__F23_P1_B_dom	F23_P1_A_dom	F23_P1_B_dom	POS-domain	POS	F23	F23	domain	synthetic: same planted lineage
+F23_P1_A__F23_P2_B	F23_P1_A	F23_P2_B	NEG-wrong-paralogue	HARD	F23	F23	protein	synthetic: other planted lineage, homologous (standard)
+F23_P1_A_dom__F23_P2_B_dom	F23_P1_A_dom	F23_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F23	F23	domain	synthetic: other planted lineage, homologous
+F23_P1_A__F23_P1_B_shuf	F23_P1_A	F23_P1_B_shuf	NEG-shuffled	NEG	F23	F23	protein	synthetic: residue-shuffled partner
+F23_P1_A_dom__F23_P1_B_dom_shuf	F23_P1_A_dom	F23_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F23	F23	domain	synthetic: residue-shuffled partner domain
+F23_P2_A__F23_P2_B	F23_P2_A	F23_P2_B	POS-orthologue	POS	F23	F23	protein	synthetic: same planted lineage (standard)
+F23_P2_A_dom__F23_P2_B_dom	F23_P2_A_dom	F23_P2_B_dom	POS-domain	POS	F23	F23	domain	synthetic: same planted lineage
+F23_P2_A__F23_P1_B	F23_P2_A	F23_P1_B	NEG-wrong-paralogue	HARD	F23	F23	protein	synthetic: other planted lineage, homologous (standard)
+F23_P2_A_dom__F23_P1_B_dom	F23_P2_A_dom	F23_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F23	F23	domain	synthetic: other planted lineage, homologous
+F23_P2_A__F23_P2_B_shuf	F23_P2_A	F23_P2_B_shuf	NEG-shuffled	NEG	F23	F23	protein	synthetic: residue-shuffled partner
+F23_P2_A_dom__F23_P2_B_dom_shuf	F23_P2_A_dom	F23_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F23	F23	domain	synthetic: residue-shuffled partner domain
+F23_P1_A__F04_P1_B	F23_P1_A	F04_P1_B	NEG-unrelated-lenmatched	NEG	F23	F04	protein	synthetic: other family of the same split, closest length
+F24_P1_A__F24_P1_B	F24_P1_A	F24_P1_B	POS-orthologue	POS	F24	F24	protein	synthetic: same planted lineage (recent_duplicate)
+F24_P1_A_dom__F24_P1_B_dom	F24_P1_A_dom	F24_P1_B_dom	POS-domain	POS	F24	F24	domain	synthetic: same planted lineage
+F24_P1_A__F24_P2_B	F24_P1_A	F24_P2_B	NEG-wrong-paralogue	HARD	F24	F24	protein	synthetic: other planted lineage, homologous (recent_duplicate)
+F24_P1_A_dom__F24_P2_B_dom	F24_P1_A_dom	F24_P2_B_dom	NEG-wrong-paralogue-domain	HARD	F24	F24	domain	synthetic: other planted lineage, homologous
+F24_P1_A__F24_P1_B_shuf	F24_P1_A	F24_P1_B_shuf	NEG-shuffled	NEG	F24	F24	protein	synthetic: residue-shuffled partner
+F24_P1_A_dom__F24_P1_B_dom_shuf	F24_P1_A_dom	F24_P1_B_dom_shuf	NEG-shuffled-domain	NEG	F24	F24	domain	synthetic: residue-shuffled partner domain
+F24_P2_A__F24_P2_B	F24_P2_A	F24_P2_B	POS-orthologue	POS	F24	F24	protein	synthetic: same planted lineage (recent_duplicate)
+F24_P2_A_dom__F24_P2_B_dom	F24_P2_A_dom	F24_P2_B_dom	POS-domain	POS	F24	F24	domain	synthetic: same planted lineage
+F24_P2_A__F24_P1_B	F24_P2_A	F24_P1_B	NEG-wrong-paralogue	HARD	F24	F24	protein	synthetic: other planted lineage, homologous (recent_duplicate)
+F24_P2_A_dom__F24_P1_B_dom	F24_P2_A_dom	F24_P1_B_dom	NEG-wrong-paralogue-domain	HARD	F24	F24	domain	synthetic: other planted lineage, homologous
+F24_P2_A__F24_P2_B_shuf	F24_P2_A	F24_P2_B_shuf	NEG-shuffled	NEG	F24	F24	protein	synthetic: residue-shuffled partner
+F24_P2_A_dom__F24_P2_B_dom_shuf	F24_P2_A_dom	F24_P2_B_dom_shuf	NEG-shuffled-domain	NEG	F24	F24	domain	synthetic: residue-shuffled partner domain
+F24_P1_A__F17_P1_B	F24_P1_A	F17_P1_B	NEG-unrelated-lenmatched	NEG	F24	F17	protein	synthetic: other family of the same split, closest length
+F01_P1_A__F03_P1_B	F01_P1_A	F03_P1_B	NEG-unrelated-crosssplit-example	NEG	F01	F03	protein	synthetic: deliberately spans two splits

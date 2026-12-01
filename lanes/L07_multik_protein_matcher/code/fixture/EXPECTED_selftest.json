@@ -1,0 +1,161 @@
+{
+ "benchmark": {
+  "legacy_j4_set|classification|false_positive_rate_neg": 0.0,
+  "legacy_j4_set|classification|not_scored": 0.0,
+  "legacy_j4_set|classification|precision_pos_vs_neg": 1.0,
+  "legacy_j4_set|classification|recall_pos": 1.0,
+  "legacy_j4_set|classification|share_hard_called_positive": 0.153846,
+  "legacy_j4_set|classification|threshold": 0.099844,
+  "legacy_j4_set|ranking|ambiguous_share": 0.166667,
+  "legacy_j4_set|ranking|median_margin_top1": 0.228927,
+  "legacy_j4_set|ranking|top1_accuracy": 0.916667,
+  "legacy_j4_set|ranking|top2_accuracy": 1.0,
+  "legacy_j4_weighted|classification|false_positive_rate_neg": 0.0,
+  "legacy_j4_weighted|classification|not_scored": 0.0,
+  "legacy_j4_weighted|classification|precision_pos_vs_neg": 1.0,
+  "legacy_j4_weighted|classification|recall_pos": 1.0,
+  "legacy_j4_weighted|classification|share_hard_called_positive": 0.192308,
+  "legacy_j4_weighted|classification|threshold": 0.108232,
+  "legacy_j4_weighted|ranking|ambiguous_share": 0.166667,
+  "legacy_j4_weighted|ranking|median_margin_top1": 0.222208,
+  "legacy_j4_weighted|ranking|top1_accuracy": 0.916667,
+  "legacy_j4_weighted|ranking|top1_gain_vs_legacy_j4_set": 0.0,
+  "legacy_j4_weighted|ranking|top2_accuracy": 1.0,
+  "multik_containment_joint|classification|false_positive_rate_neg": 0.0,
+  "multik_containment_joint|classification|not_scored": 0.0,
+  "multik_containment_joint|classification|precision_pos_vs_neg": 1.0,
+  "multik_containment_joint|classification|recall_pos": 1.0,
+  "multik_containment_joint|classification|share_hard_called_positive": 0.192308,
+  "multik_containment_joint|classification|threshold": 95.599772,
+  "multik_containment_joint|ranking|ambiguous_share": 0.166667,
+  "multik_containment_joint|ranking|median_margin_top1": 30.499968,
+  "multik_containment_joint|ranking|top1_accuracy": 0.916667,
+  "multik_containment_joint|ranking|top1_gain_vs_legacy_j4_set": 0.0,
+  "multik_containment_joint|ranking|top2_accuracy": 1.0,
+  "multik_joint|classification|false_positive_rate_neg": 0.0,
+  "multik_joint|classification|not_scored": 0.0,
+  "multik_joint|classification|precision_pos_vs_neg": 1.0,
+  "multik_joint|classification|recall_pos": 1.0,
+  "multik_joint|classification|share_hard_called_positive": 0.192308,
+  "multik_joint|classification|threshold": 23.48776,
+  "multik_joint|ranking|ambiguous_share": 0.166667,
+  "multik_joint|ranking|median_margin_top1": 15.225883,
+  "multik_joint|ranking|top1_accuracy": 0.916667,
+  "multik_joint|ranking|top1_gain_vs_legacy_j4_set": 0.0,
+  "multik_joint|ranking|top2_accuracy": 1.0,
+  "multik_mean_jaccard|classification|false_positive_rate_neg": 0.0,
+  "multik_mean_jaccard|classification|not_scored": 0.0,
+  "multik_mean_jaccard|classification|precision_pos_vs_neg": 1.0,
+  "multik_mean_jaccard|classification|recall_pos": 1.0,
+  "multik_mean_jaccard|classification|share_hard_called_positive": 0.192308,
+  "multik_mean_jaccard|classification|threshold": 0.127476,
+  "multik_mean_jaccard|ranking|ambiguous_share": 0.166667,
+  "multik_mean_jaccard|ranking|median_margin_top1": 0.170859,
+  "multik_mean_jaccard|ranking|top1_accuracy": 0.916667,
+  "multik_mean_jaccard|ranking|top1_gain_vs_legacy_j4_set": 0.0,
+  "multik_mean_jaccard|ranking|top2_accuracy": 1.0
+ },
+ "class_counts_calibration": {
+  "HARD": 49,
+  "NEG": 60,
+  "POS": 51
+ },
+ "decision": "KEEP_LEGACY_4MER_PRIMARY",
+ "median_calibration": {
+  "NEG-shared-domain-architecture": {
+   "containment_max_k4": 0.128514,
+   "containment_min_k4": 0.106312,
+   "jaccard_multiset_k2": 0.328537,
+   "jaccard_multiset_k4": 0.061776,
+   "jaccard_multiset_k8": 0.034351,
+   "legacy_j4_distinct_set": 0.061776
+  },
+  "NEG-shuffled": {
+   "containment_max_k4": 0.00433,
+   "containment_min_k4": 0.004295,
+   "jaccard_multiset_k2": 0.299017,
+   "jaccard_multiset_k4": 0.002161,
+   "jaccard_multiset_k8": 0.0,
+   "legacy_j4_distinct_set": 0.002161
+  },
+  "NEG-shuffled-domain": {
+   "containment_max_k4": 0.0,
+   "containment_min_k4": 0.0,
+   "jaccard_multiset_k2": 0.127209,
+   "jaccard_multiset_k4": 0.0,
+   "jaccard_multiset_k8": 0.0,
+   "legacy_j4_distinct_set": 0.0
+  },
+  "NEG-unrelated-lenmatched": {
+   "containment_max_k4": 0.001553,
+   "containment_min_k4": 0.001506,
+   "jaccard_multiset_k2": 0.264232,
+   "jaccard_multiset_k4": 0.000766,
+   "jaccard_multiset_k8": 0.0,
+   "legacy_j4_distinct_set": 0.000768
+  },
+  "NEG-wrong-paralogue": {
+   "containment_max_k4": 0.124636,
+   "containment_min_k4": 0.123714,
+   "jaccard_multiset_k2": 0.400526,
+   "jaccard_multiset_k4": 0.066223,
+   "jaccard_multiset_k8": 0.004972,
+   "legacy_j4_distinct_set": 0.066295
+  },
+  "NEG-wrong-paralogue-domain": {
+   "containment_max_k4": 0.103191,
+   "containment_min_k4": 0.101268,
+   "jaccard_multiset_k2": 0.266484,
+   "jaccard_multiset_k4": 0.053863,
+   "jaccard_multiset_k8": 0.0,
+   "legacy_j4_distinct_set": 0.053863
+  },
+  "POS-domain": {
+   "containment_max_k4": 0.681159,
+   "containment_min_k4": 0.659864,
+   "jaccard_multiset_k2": 0.698632,
+   "jaccard_multiset_k4": 0.504218,
+   "jaccard_multiset_k8": 0.263158,
+   "legacy_j4_distinct_set": 0.504218
+  },
+  "POS-orthologue": {
+   "containment_max_k4": 0.677846,
+   "containment_min_k4": 0.674917,
+   "jaccard_multiset_k2": 0.727441,
+   "jaccard_multiset_k4": 0.511023,
+   "jaccard_multiset_k8": 0.290439,
+   "legacy_j4_distinct_set": 0.511951
+  },
+  "POS-truncated": {
+   "containment_max_k4": 0.825397,
+   "containment_min_k4": 0.405858,
+   "jaccard_multiset_k2": 0.447581,
+   "jaccard_multiset_k4": 0.375969,
+   "jaccard_multiset_k8": 0.291667,
+   "legacy_j4_distinct_set": 0.375969
+  }
+ },
+ "n_reference_pairs": 325,
+ "sixframe_all_frames_c4": {
+  "NEG-random-window": 0.028249,
+  "NEG-shuffled-decoy-query": 0.062147,
+  "POS-forward": 0.779661,
+  "POS-frameshift": 0.757062,
+  "POS-internal-stop": 0.757062,
+  "POS-reverse": 0.779661
+ },
+ "sixframe_best_segment_c4": {
+  "NEG-random-window": 0.011299,
+  "NEG-shuffled-decoy-query": 0.011299,
+  "POS-forward": 0.779661,
+  "POS-frameshift": 0.384181,
+  "POS-internal-stop": 0.384181,
+  "POS-reverse": 0.779661
+ },
+ "split_counts": {
+  "CROSS_SPLIT": 1,
+  "calibration": 160,
+  "test": 82,
+  "tuning": 82
+ }
+}

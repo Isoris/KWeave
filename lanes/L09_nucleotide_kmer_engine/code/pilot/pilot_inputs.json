@@ -1,0 +1,27 @@
+{
+ "_comment": "Inputs of the bounded 5S / miR-430 pilot (addendum 1, 2026-11-29). Data, not code. All inputs are read-only. Prior values of lane L01 are copied from REPORT_5S_context_separability_2026-11-28.txt, section 0 (k = 31, scheme P).",
+ "reference": "D:\\fClaHyb_v1.0.1_2026-11-29\\fClaHyb_v1.0.1_GarMac_LG.fa",
+ "reference_sha256": "3f541018de23b4140b63dd7446f765dbaba56c98ab1834a74f19ca943d84f76a",
+ "haplotypes": {"Gar": "C_gar_", "Mac": "C_mac_"},
+ "out_dir": "D:\\_WL_GFC_SD_closure_2026-11-29_data\\L09_nucleotide_kmer_engine\\pilot_5S_miR430_2026-11-29",
+ "cache_dir": "D:\\_WL_GFC_SD_closure_2026-11-29_data\\L09_nucleotide_kmer_engine\\cache",
+ "n_control_windows_per_haplotype": 1000,
+ "mir430_annot_Gar": "F:\\data\\manuscript_ready\\_repetitive\\analysis_miR430_dotplot\\out\\annot_miR430_Gar.tsv",
+ "mir430_annot_Mac": "F:\\data\\manuscript_ready\\_repetitive\\analysis_miR430_dotplot\\out\\annot_miR430_Mac.tsv",
+ "mir430_unit_table": "F:\\data\\manuscript_ready\\_worklines_2026-11-26\\W25_miR430_blocks\\RESULTS\\UNIT_TABLE_2026-11-26.tsv",
+ "mir430_array_Gar_start0": 1442992,
+ "mir430_array_Gar_end": 2109857,
+ "mir430_pilot_array_kmers": "D:\\worklines_2026-11-26\\W25_miR430_seed_test\\kmer\\array_kmers.tsv",
+ "mir430_pilot_final_panel": "D:\\worklines_2026-11-26\\W25_miR430_seed_test\\kmer\\final_panel.tsv",
+ "mir430_pilot_30fish": "F:\\data\\manuscript_ready\\_worklines_2026-11-26\\W25_miR430_blocks\\RESULTS\\MIR430_COPY_NUMBER_kmer_30fish.tsv",
+ "5S_copies_Gar": "D:\\5S_kmer_pilot_2026-11-28\\L01_context_separability\\RESULTS\\copies_kmer_Gar.tsv",
+ "5S_copies_Mac": "D:\\5S_kmer_pilot_2026-11-28\\L01_context_separability\\RESULTS\\copies_kmer_Mac.tsv",
+ "cohort_cram_dir": "D:\\fClaHyb_fish_full_cram_2026-11-15",
+ "5S_L01_prior": [
+  {"genome": "Gar", "category": "dispersed", "copies": 52, "exclusive_all": 11952, "offtarget_markers": 362, "pct_copies_ge1": 100.0},
+  {"genome": "Gar", "category": "clustered", "copies": 5047, "exclusive_all": 75004, "offtarget_markers": 2143, "pct_copies_ge1": 99.9},
+  {"genome": "Gar", "category": "satDNA", "copies": 25945, "exclusive_all": 256053, "offtarget_markers": 5844, "pct_copies_ge1": 99.7},
+  {"genome": "Mac", "category": "dispersed", "copies": 60, "exclusive_all": 14081, "offtarget_markers": 352, "pct_copies_ge1": 100.0},
+  {"genome": "Mac", "category": "clustered", "copies": 18786, "exclusive_all": 416031, "offtarget_markers": 4195, "pct_copies_ge1": 100.0}
+ ]
+}

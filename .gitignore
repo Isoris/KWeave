@@ -1,0 +1,33 @@
+__pycache__/
+*.pyc
+*.bak
+*.bak_*
+.pytest_cache/
+# results, caches, logs: never in git (the lanes and the D: run folders hold them)
+lanes/**/RESULTS/
+lanes/**/results/
+lanes/**/cache/
+lanes/**/caches/
+lanes/**/*_cache/
+test_logs/
+*.log
+# large data and renders
+*.npy
+*.npz
+*.pdf
+*.png
+*.svg
+*.zip
+*.gz
+*.bam
+*.cram
+*.bai
+*.crai
+*.fai
+*.parquet
+*.h5
+*.pkl
+# D: outputs copied by mistake
+D_/
+_data/
+# files over 5 MB are refused by tools/sync_from_lanes.py; check with: git ls-files -s | ... before a commit

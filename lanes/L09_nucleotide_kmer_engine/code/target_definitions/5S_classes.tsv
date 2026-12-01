@@ -1,0 +1,9 @@
+# 5S rDNA panel classes: definitions as data (source: 05_KMER_MARKER_PANEL_METHOD_SPEC_v1.0.md section 3.1; closure note 39;
+# 5S worklane WL01 L01 / L02 / L02b). Assembly is primary for 5S; WGS is a supporting check.
+# The intervals (full genes, partial fragments, satellite monomers, gene-spacer junctions) come from the 5S lane (L03 / L03a), not from this file.
+# proposed_* columns are proposals of F-C07, not approved. Labels follow SatChain v5.0 with a crosswalk kept by the 5S lane.
+target_class	unit_measured	eligibility_rule	proposed_target_type	proposed_estimator	q_rule	note
+5S_FULL	complete 5S-like gene copy equivalents	specific against partial 5S and 5S-derived satellites; several non-overlapping positions must agree	repeat_unit	direct_q	q = occurrences per gene	one diagnostic k-mer cannot prove an intact full-length gene; no functional claim
+5S_PARTIAL	particular fragment / subfamily equivalents	diagnostic sequence of an annotated fragment or fragment boundary; otherwise unresolved	repeat_unit	direct_q	q = occurrences per fragment	e.g. the GarSat04-lineage ~81-bp fragment (label from the 5S lane)
+5S_SAT	5S-derived satellite monomer equivalents	satellite-specific sequence (spacer, gene-spacer junction) absent from full 5S and other off-target loci; family / subfamily kept apart	repeat_unit	direct_q	q = occurrences per monomer	tandem arrays: summed junction panels, once per unit (5S lane L03)
+5S_SHARED	shared 5S-homologous sequence abundance	deliberately non-discriminating markers	repeat_unit	shared_abundance	none	reported by the engine as status SHARED; never counted as full genes

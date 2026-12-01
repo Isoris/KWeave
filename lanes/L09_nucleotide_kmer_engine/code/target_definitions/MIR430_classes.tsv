@@ -1,0 +1,9 @@
+# miR-430 panel classes: definitions as data (source: 05_KMER_MARKER_PANEL_METHOD_SPEC_v1.0.md section 3.1; closure note 39).
+# The engine reads target_class / target_type from the target table; this file documents what each class measures.
+# The intervals (hairpins, promoters, unit junctions) come from the miR-430 lane (W25) annotation, not from this file.
+# proposed_* columns are proposals of F-C07, not approved. Never average or convert between these classes.
+target_class	unit_measured	eligibility_rule	proposed_target_type	proposed_estimator	q_rule	note
+MIR430_HAIRPIN	hairpin copy equivalents	target-specific sequence at known multiplicity in hairpins; count only one-copy-per-hairpin markers directly	repeat_unit	direct_q	q = occurrences per hairpin; direct estimates use q = 1	variable number of hairpins per repeat unit: no conversion to units
+MIR430_PROMOTER	promoter copy equivalents	annotated promoter-specific evidence; not interchangeable with hairpins	repeat_unit	direct_q	q = occurrences per promoter
+MIR430_UNIT_JUNCTION	repeat-unit / junction equivalents	junction diagnostic of the recurrent unit, with recorded multiplicity and boundary status; actual neighbouring sequence, no manufactured circular junction	repeat_unit	direct_q	q = occurrences per unit	hairpin-spacer junction panel and full-unit boundary panel are two different target sets
+MIR430_MATURE_REGION	conserved mature-sequence abundance	mature miRNA is shorter than 31 bp: use longer context and state what is counted; seed-only hits are not specific dosage markers	repeat_unit	direct_q	q = occurrences per hairpin	usually ends as SHARED (shared abundance), not as a class-specific dosage
