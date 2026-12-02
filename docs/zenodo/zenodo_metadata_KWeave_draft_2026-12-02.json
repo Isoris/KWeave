@@ -1,0 +1,51 @@
+{
+ "metadata": {
+  "upload_type": "software",
+  "title": "KWeave: multi-k similarity, containment and diagnostic marker discovery",
+  "creators": [
+   {
+    "name": "ANDRES, Quentin Ludovic Stephane",
+    "affiliation": "Kasetsart University",
+    "orcid": "0009-0003-3434-1778"
+   }
+  ],
+  "description": "<p>KWeave is a sequence-analysis command-line tool with two engines: nkmer (nucleotide k-mers: spectra, marker incidence, read-count dosage from alignment files) and aamultik (amino-acid multi-k, k = 2 to 8: protein and domain similarity).</p><p>A k-mer score is a similarity or containment measure: it does not establish orthology, and a graph edge built from it is a similarity edge. KWeave does not group gene copies (the sister tool HOGweave does; nkmer consumes frozen groups). It is not a read mapper or a variant caller. Analyses carry NEG- and POS- controls.</p><p>Research code, pre-release snapshot; developed on a haplotype-resolved Clarias F1 hybrid genome.</p>",
+  "access_right": "open",
+  "license": "mit-license",
+  "version": "0.1.0-pre",
+  "language": "eng",
+  "keywords": [
+   "k-mers",
+   "sequence similarity",
+   "containment",
+   "diagnostic markers",
+   "protein similarity",
+   "copy number",
+   "comparative genomics",
+   "Clarias",
+   "catfish",
+   "bioinformatics pipeline"
+  ],
+  "publication_date": "2026-12-02",
+  "related_identifiers": [
+   {
+    "identifier": "https://github.com/Isoris/KWeave/tree/f3d7415",
+    "relation": "isDerivedFrom",
+    "resource_type": "software",
+    "scheme": "url"
+   },
+   {
+    "identifier": "https://github.com/Isoris/KWeave",
+    "relation": "isSupplementTo",
+    "resource_type": "software",
+    "scheme": "url"
+   },
+   {
+    "identifier": "10.5281/zenodo.24755046",
+    "relation": "isRequiredBy",
+    "resource_type": "software",
+    "scheme": "doi"
+   }
+  ]
+ }
+}
