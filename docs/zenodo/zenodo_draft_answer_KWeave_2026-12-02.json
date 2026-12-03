@@ -1,0 +1,73 @@
+{
+ "created": "2026-12-02T15:57:08.403442+00:00",
+ "modified": "2026-12-02T15:57:08.531259+00:00",
+ "id": 24755048,
+ "conceptrecid": "24755047",
+ "metadata": {
+  "title": "KWeave: multi-k similarity, containment and diagnostic marker discovery",
+  "publication_date": "2026-12-02",
+  "description": "<p>KWeave is a sequence-analysis command-line tool with two engines: nkmer (nucleotide k-mers: spectra, marker incidence, read-count dosage from alignment files) and aamultik (amino-acid multi-k, k = 2 to 8: protein and domain similarity).</p><p>A k-mer score is a similarity or containment measure: it does not establish orthology, and a graph edge built from it is a similarity edge. KWeave does not group gene copies (the sister tool HOGweave does; nkmer consumes frozen groups). It is not a read mapper or a variant caller. Analyses carry NEG- and POS- controls.</p><p>Research code, pre-release snapshot; developed on a haplotype-resolved Clarias F1 hybrid genome.</p>",
+  "access_right": "open",
+  "creators": [
+   {
+    "name": "ANDRES, Quentin Ludovic Stephane",
+    "affiliation": "Kasetsart University",
+    "orcid": "0009-0003-3434-1778"
+   }
+  ],
+  "keywords": [
+   "k-mers",
+   "sequence similarity",
+   "containment",
+   "diagnostic markers",
+   "protein similarity",
+   "copy number",
+   "comparative genomics",
+   "Clarias",
+   "catfish",
+   "bioinformatics pipeline"
+  ],
+  "related_identifiers": [
+   {
+    "identifier": "https://github.com/Isoris/KWeave/tree/f3d7415",
+    "relation": "isDerivedFrom",
+    "resource_type": "software",
+    "scheme": "url"
+   },
+   {
+    "identifier": "https://github.com/Isoris/KWeave",
+    "relation": "isSupplementTo",
+    "resource_type": "software",
+    "scheme": "url"
+   }
+  ],
+  "version": "0.1.0-pre",
+  "language": "eng",
+  "license": "mit-license",
+  "imprint_publisher": "Zenodo",
+  "upload_type": "software",
+  "prereserve_doi": {
+   "doi": "10.5281/zenodo.24755048",
+   "recid": 24755048
+  }
+ },
+ "title": "KWeave: multi-k similarity, containment and diagnostic marker discovery",
+ "links": {
+  "self": "https://zenodo.org/api/deposit/depositions/24755048",
+  "html": "https://zenodo.org/deposit/24755048",
+  "badge": "https://zenodo.org/badge/doi/.svg",
+  "files": "https://zenodo.org/api/deposit/depositions/24755048/files",
+  "bucket": "https://zenodo.org/api/files/789decd8-1dc7-4a6d-b649-a2bd999c9dc1",
+  "latest_draft": "https://zenodo.org/api/deposit/depositions/24755048",
+  "latest_draft_html": "https://zenodo.org/deposit/24755048",
+  "publish": "https://zenodo.org/api/deposit/depositions/24755048/actions/publish",
+  "edit": "https://zenodo.org/api/deposit/depositions/24755048/actions/edit",
+  "discard": "https://zenodo.org/api/deposit/depositions/24755048/actions/discard",
+  "newversion": "https://zenodo.org/api/deposit/depositions/24755048/actions/newversion"
+ },
+ "record_id": 24755048,
+ "owner": 1247019,
+ "files": [],
+ "state": "unsubmitted",
+ "submitted": false
+}
