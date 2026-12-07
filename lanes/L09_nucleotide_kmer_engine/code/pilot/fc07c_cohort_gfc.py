@@ -17,6 +17,9 @@ MAPQ intervals pass (change request of lane L34, 2026-12-01; PREPARED, needs the
   --read-source regions+unmapped --bed <BED>   region-first route (samtools view -M -L + '*'); also needs a new root
 `--out-root R` on estimate: the 16 policy columns rebuilt from an interval store through its legacy_map (exact sums).
 parity / bins / bed / run / status of the interval pass: fc07e_mapq_bins.py (same folder).
+ADDITIONAL panels (coordinator request of 1 Dec, lane L41): `--panels-root <extended root>` on count / estimate = the merged
+word list + roles built by `fc07e_mapq_bins.py extend` (fc07f_panel_extension.py). In the default mode and in the interval
+mode alike it needs a NEW `--out-root`: a store indexed on another word list is refused (words_hash), never overwritten.
 
 Words: "estimate", never "validated copy number". Reads: the C. gariepinus broodstock CRAMs (Gar v1.0 frame, Illumina).
 """
@@ -74,6 +77,40 @@ QS = (0, 20)
 LEGACY_GROUPS = ("N_lo", "N_hi", "D_lo", "D_hi")
 DEFAULT_EDGES = "20"
 COHORT_FISHD = FISHD          # the cohort run of 1 Dec: read-only for the MAPQ intervals pass
+COHORT_PANELS = PANELS        # the L09 word list of the cohort run: never written; an extended root is another folder
+_UNION_HASH = {}
+
+
+def set_panels_root(root):
+    """Word list + roles of this call = an EXTENDED panels root (fc07f_panel_extension.extend_root): the L09 list plus
+    additional panels. The folder must be complete (UNION_words.npy, WORD_ROLES.pkl, PANELS_manifest.json with union_hash)."""
+    global PANELS
+    root = os.path.abspath(root)
+    need = [f for f in ("UNION_words.npy", "WORD_ROLES.pkl", "PANELS_manifest.json") if not os.path.exists(os.path.join(root, f))]
+    if need:
+        sys.exit(f"REFUSED: --panels-root {root} is not a complete panels root (missing {', '.join(need)}); build it with "
+                 "fc07e_mapq_bins.py extend")
+    PANELS = root
+    return PANELS
+
+
+def extended_panels():
+    return os.path.normcase(os.path.abspath(PANELS)) != os.path.normcase(os.path.abspath(COHORT_PANELS))
+
+
+def union_hash():
+    """words_hash of the current panels root (from its manifest; checked against the array by the count step itself,
+    which hashes the list it loads and writes it in RUN_META.json)."""
+    key = os.path.abspath(PANELS)
+    if key not in _UNION_HASH:
+        _UNION_HASH[key] = json.load(open(os.path.join(PANELS, "PANELS_manifest.json")))["union_hash"]
+    return _UNION_HASH[key]
+
+
+def load_roles():
+    """Roles of every word of the current panels root: union_index, word_class, family, role, multiplicity, n_units ...;
+    an extended root adds panel_set, panel_dir, n_classes_with_word, shared_with_classes."""
+    return pd.read_pickle(os.path.join(PANELS, "WORD_ROLES.pkl"))
 
 
 def set_out_root(root):
@@ -407,12 +444,19 @@ def check_header(cram, out):
     return dict(n_sq=len(sq), sq_match_reference_fai=bool(same), no_ref_in_PG="no_ref" in hdr)
 
 
-def fish_done(fish, mapq_edges=None, read_source=None):
-    """Per-fish checkpoint: RUN_META.json complete + DRIVER_OK.json with exit 0. With mapq_edges / read_source the
-    store must also be of that mode (a store of another mode is not this pass's checkpoint: the caller stops)."""
+def fish_done(fish, mapq_edges=None, read_source=None, words_hash=None):
+    """Per-fish checkpoint: RUN_META.json complete + DRIVER_OK.json with exit 0. With mapq_edges / read_source /
+    words_hash the store must also be of that mode and word list (a store of another mode or another word list is not
+    this pass's checkpoint: the caller stops)."""
     d = os.path.join(FISHD, fish)
     try:
         m = json.load(open(os.path.join(d, "RUN_META.json")))
+    except (OSError, ValueError):
+        return False
+    if words_hash is not None and m.get("words_hash") != words_hash:
+        sys.exit(f"REFUSED: {d} holds a store counted on another word list (words_hash {str(m.get('words_hash'))[:12]}..., this "
+                 f"panels root {words_hash[:12]}...): give another --out-root")
+    try:
         ok = json.load(open(os.path.join(d, "DRIVER_OK.json")))
     except (OSError, ValueError):
         return False
@@ -451,7 +495,7 @@ def pipeline_text(fish, cram, union, wout, src, max_records=0, mapq_edges=DEFAUL
         view = f"{{ {v} -M -L '{wsl_d(bed)}' '{wsl_d(cram)}' && {v} '{wsl_d(cram)}' '*'; }} 2> '{err}'"
     return (f"export REF_PATH=/nonexistent REF_CACHE=/nonexistent PYTHONDONTWRITEBYTECODE=1; set -o pipefail; "
             f"{view}{head} | cut -f2,5,10,11 | "
-            f"python3 -B -W ignore '{GLUE}' --stdin --fish {fish} --words '/mnt/d/{union[3:].replace(chr(92), '/')}' --out '{wout}' "
+            f"python3 -B -W ignore '{GLUE}' --stdin --fish {fish} --words '{wsl_d(union)}' --out '{wout}' "
             f"--qs {','.join(map(str, QS))} --source-id '{src}'" + extra + (f" --max-records {max_records}" if max_records else ""))
 
 
@@ -460,15 +504,16 @@ def cmd_count(fish, go=False, max_records=0, mapq_edges=DEFAULT_EDGES, read_sour
     mapq_edges other than '20' or a region read source: only under a new --out-root (set_out_root)."""
     if not go:
         sys.exit("count runs samtools under WSL: pass --go")
-    new_mode = edges_tuple(mapq_edges) != edges_tuple(DEFAULT_EDGES) or read_source != "full"
+    new_mode = edges_tuple(mapq_edges) != edges_tuple(DEFAULT_EDGES) or read_source != "full" or extended_panels()
     if new_mode and os.path.normcase(os.path.abspath(FISHD)) == os.path.normcase(os.path.abspath(COHORT_FISHD)):
-        sys.exit("REFUSED: --mapq-edges / --read-source other than the defaults need --out-root <NEW folder> "
-                 "(the cohort run folder is never written by the MAPQ intervals pass)")
+        sys.exit("REFUSED: --mapq-edges / --read-source / --panels-root other than the defaults need --out-root <NEW folder> "
+                 "(the cohort run folder is never written by the MAPQ intervals pass or with another word list)")
     if read_source not in ("full", "regions+unmapped"):
         sys.exit("read source of this driver: full | regions+unmapped")
     if read_source != "full" and not (bed and os.path.exists(bed)):
         sys.exit("--read-source regions+unmapped needs --bed <merged, sorted BED in the CRAM's frame> (fc07e_mapq_bins.py bed)")
-    if fish_done(fish, mapq_edges if new_mode else None, read_source if new_mode else None) and not max_records:
+    if fish_done(fish, mapq_edges if new_mode else None, read_source if new_mode else None,
+                 union_hash() if new_mode else None) and not max_records:
         log(fish, "already counted (checkpoint)")
         return 0
     union = os.path.join(PANELS, "UNION_words.npy")
@@ -779,7 +824,14 @@ def main():
     ap.add_argument("--out-root", default="", help="NEW output root of the MAPQ intervals pass (per-fish folders in <root>\\fish)")
     ap.add_argument("--read-source", default="full", choices=["full", "regions+unmapped"])
     ap.add_argument("--bed", default="", help="count with --read-source regions+unmapped: the region list")
+    ap.add_argument("--panels-root", default="", help="extended panels root (L09 list + additional panels); needs --out-root")
     a = ap.parse_args()
+    if a.panels_root:
+        if a.cmd not in ("count", "estimate"):
+            sys.exit("--panels-root belongs to count / estimate (other steps of the extended pass: fc07e_mapq_bins.py)")
+        if not a.out_root:
+            sys.exit("REFUSED: --panels-root needs --out-root <NEW folder> (the cohort stores are indexed on the L09 word list)")
+        set_panels_root(a.panels_root)
     if a.out_root:
         if a.cmd not in ("count", "estimate"):
             sys.exit("--out-root belongs to count / estimate (the interval pass has its own loop: fc07e_mapq_bins.py run)")

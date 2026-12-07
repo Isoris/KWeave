@@ -40,6 +40,9 @@ and renamed; RUN_META.json (complete = true) is written last = the per-fish chec
   python3 fc07c_stream_count.py --stdin --fish CGA315 --words ... --out /mnt/d/.../mapq_bins/fish/CGA315 --mapq-edges 1,10,20,30,60
 `--read-source` (full | regions | regions+unmapped) only LABELS the stream that the caller built (RUN_META, report
 lines); the script counts what arrives on stdin.
+ANOTHER WORD LIST (`--words` of an extended panels root: the L09 list + additional panels, fc07f_panel_extension.py) is
+counted by the same code in both modes; a folder whose store was counted on another word list (RUN_META words_hash) is
+REFUSED like a store of another mode.
 """
 from __future__ import annotations
 
@@ -179,8 +182,8 @@ def classify(flag, mapq, edges, table=None):
     return d + "_" + (table or class_table(edges))[mapq]
 
 
-def check_out_folder(out, groups, edges, read_source):
-    """A new mode never writes over an existing store. Returns the reason for a refusal, or ''."""
+def check_out_folder(out, groups, edges, read_source, words_hash=None):
+    """A new mode / another word list never writes over an existing store. Returns the reason for a refusal, or ''."""
     mine = {f"counts_{g}_q" for g in groups}
     other = sorted(os.path.basename(p) for p in glob.glob(os.path.join(out, "counts_*_q*.npy"))
                    if os.path.basename(p).rsplit("_q", 1)[0] + "_q" not in mine)
@@ -194,6 +197,9 @@ def check_out_folder(out, groups, edges, read_source):
             list(old.get("mapq_edges", [MAPQ_SPLIT])) != list(edges):
         return (f"{out} holds a store with groups {old.get('groups')} / read source {old.get('read_source')}; this call is "
                 f"{list(groups)} / {read_source}: give a new --out folder")
+    if words_hash is not None and old.get("words_hash") != words_hash:
+        return (f"{out} holds a store counted on another word list ({old.get('n_words')} words, words_hash "
+                f"{str(old.get('words_hash'))[:12]}...; this call {words_hash[:12]}...): give a new --out folder")
     return ""
 
 
@@ -300,10 +306,11 @@ def main(argv=None):
     if not (np.unique(ks).size == ks.size and (np.diff(ks.astype(np.uint64)) > 0).all()):
         sys.exit("word list must be sorted unique canonical integers")
     os.makedirs(a.out, exist_ok=True)
-    why = check_out_folder(a.out, groups, edges, a.read_source)
+    words_hash = core.kmer_set_hash(ks, K)
+    why = check_out_folder(a.out, groups, edges, a.read_source, words_hash)
     if why:
         sys.exit("REFUSED: " + why)
-    meta = dict(fish=a.fish, n_words=int(ks.size), words=a.words, words_hash=core.kmer_set_hash(ks, K), source_id=a.source_id,
+    meta = dict(fish=a.fish, n_words=int(ks.size), words=a.words, words_hash=words_hash, source_id=a.source_id,
                 qs=qs, groups=list(groups), mapq_split=MAPQ_SPLIT, started=time.strftime("%Y-%m-%d %H:%M:%S"),
                 python=f"{platform.system()} {sys.version.split()[0]} numpy {np.__version__}", read_source=a.read_source,
                 policy_text=LEGACY_POLICY_TEXT)

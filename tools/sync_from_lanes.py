@@ -33,6 +33,15 @@ TABLE = [
          package="aamultik", version=None,
          exclude=["fixture/real_1to1_regression.faa", "fixture/real_1to1_regression_pairs.tsv"], status=[]),
 ]
+# Files that live in this repository only (written on the branch review-2026-12-08, 8 Dec 2026: result states, default
+# follow-up, report, exports and their tests / pilots). The sync never removes or overwrites them. Paths relative to the
+# lane destination, '/'.
+REPO_ONLY = {
+    "L09": ["nkmer/result_state.py", "nkmer/gate_controls.py", "nkmer/followup.py", "nkmer/report.py", "nkmer/export.py",
+            "nkmer/__init__.py", "nkmer_cli.py", "tests/test_wl70_c11_c19.py", "tests/test_wl70_result_state.py",
+            "tests/test_followup.py", "tests/test_report_states.py", "tests/test_export.py",
+            "pilot/wl70_gate_c11_c19.py", "pilot/c19_f1_longread_pass.py", "pilot/wl70_md5_inventory.py"],
+}
 MAX_BYTES = 5 * 1024 * 1024
 SECRET_PATTERNS = [r"api[_-]?key\s*[=:]", r"passw(or)?d\s*[=:]", r"\bsecret\s*[=:]", r"\btoken\s*[=:]\s*['\"][A-Za-z0-9]",
                    r"ghp_[A-Za-z0-9]{20,}", r"\bsk-[A-Za-z0-9]{20,}", r"AKIA[0-9A-Z]{16}", r"[Bb]earer\s+[A-Za-z0-9._-]{20,}",
@@ -243,8 +252,14 @@ def main():
         wanted = set()
         print(f"[{row['lane']}] {row['package']} {ver}: {len(keep)} files selected, {len(skipped)} skipped"
               + (f"\n      NOTE {note}" if note else ""))
+        repo_only = REPO_ONLY.get(row["lane"], [])
+        for rel in repo_only:
+            wanted.add(os.path.normcase(os.path.join(dst_root, *rel.split("/"))))
         for rel, p in keep:
             d = os.path.join(dst_root, *rel.split("/"))
+            if rel in repo_only:
+                print(f"   repo-only {row['dst']}/{rel}  (kept as it is in the repository; the lane copy is not used)")
+                continue
             wanted.add(os.path.normcase(d))
             h = sha256(p)
             state = "NEW" if not os.path.isfile(d) else ("SAME" if sha256(d) == h else "CHANGED")

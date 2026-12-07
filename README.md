@@ -1,7 +1,8 @@
 # KWeave
 
 <!-- SYNC:BEGIN (written by tools/sync_from_lanes.py) -->
-> **Snapshot.** This repository is a snapshot of the WL12 lane code taken on 2026-12-01 07:41 by `tools/sync_from_lanes.py`. The lanes under `F:\data\_WL_GFC_SD_closure_2026-11-29\` stay the working copies until the author decides otherwise. File-by-file provenance: `SYNC_MANIFEST.tsv`.
+> **Snapshot.** This repository is a snapshot of the WL12 lane code taken on 2026-12-08 02:52 by `tools/sync_from_lanes.py`. The lanes under `F:\data\_WL_GFC_SD_closure_2026-11-29\` stay the working copies until the author decides otherwise. File-by-file provenance: `SYNC_MANIFEST.tsv`.
+> **L09: snapshot taken while a fix round (or its verification) was running: resync before use (code changed after the last status file).**
 <!-- SYNC:END -->
 
 <!-- DOI:BEGIN -->

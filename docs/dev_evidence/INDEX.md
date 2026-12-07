@@ -12,6 +12,7 @@ here upgrades it. Labels CHECK / TEST in file names mean check runs, not runs of
 | [`RECEIPT_F-C07b_2026-11-30.md`](L09_nucleotide_kmer_engine/RECEIPT_F-C07b_2026-11-30.md) | 42 |
 | [`RECEIPT_F-C07c_fixround_2026-12-01.md`](L09_nucleotide_kmer_engine/RECEIPT_F-C07c_fixround_2026-12-01.md) | 14 |
 | [`RECEIPT_nkmer_MAPQ_bins_2026-12-01.md`](L09_nucleotide_kmer_engine/RECEIPT_nkmer_MAPQ_bins_2026-12-01.md) | 16 |
+| [`RECEIPT_nkmer_extra_panels_2026-12-01.md`](L09_nucleotide_kmer_engine/RECEIPT_nkmer_extra_panels_2026-12-01.md) | 12 |
 | [`RESULTS/RECEIPT_F-C07_kmer_engine_2026-11-29.md`](L09_nucleotide_kmer_engine/RESULTS/RECEIPT_F-C07_kmer_engine_2026-11-29.md) | 49 |
 
 Figures (not copied; lane path under `F:\data\_WL_GFC_SD_closure_2026-11-29\L09_nucleotide_kmer_engine\`):

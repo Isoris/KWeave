@@ -104,6 +104,7 @@ def build(runs):
     W["tmp"] = tmp
     rng = np.random.default_rng(20261201)
     genome = bytes(np.frombuffer(b"ACGT", np.uint8)[rng.integers(0, 4, 30000)])
+    W["genome"] = genome
     # union words: every 31-mer of the first 26 kb (controls 0-20 kb, family FA 20-22 kb, family FB 22-24 kb) + absent words
     wins = [genome[i:i + K] for i in range(0, 26000 - K + 1)]
     canon = [min(w, rc(w)) for w in wins]
