@@ -36,5 +36,10 @@ from .controlsets import (filter_control_intervals, read_miniprot_gff, build_gen
 from .gate import (REQUIRED_CONTROLS, control_matrix, ControlLedger, ControlGateError, check_gate, fish_report)
 from .cramsource import read_group_platform
 from . import core, bamio, stream, normalise, depth, panel, regions, controlsets, gate
+# branch review-2026-12-08 (nkmer 0.4.0): result states, default follow-up, CC-aware report, GWAS / QTL exports
+from . import gate_controls, result_state, followup, report, export
+from .result_state import STATES as RESULT_STATES, Params as ResultStateParams, target_metrics, assign_states, class_notes, metrics_from_catalogue
+from .report import result_report, write_report, read_pedigree
+from .export import export_all
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

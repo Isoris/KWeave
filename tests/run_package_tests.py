@@ -3,7 +3,7 @@
 
 Run with no arguments:   python -B tests/run_package_tests.py             (every package of the table)
                          python -B tests/run_package_tests.py L19 L21     (only these lanes)
-Options: --timeout <s> (default 300 per command), --min-free-mb <MB> (default 300: a package is skipped when free memory
+Options: --timeout <s> (default 300 per command), --min-free-mb <MB> (default 1200: a package is skipped when free memory
 is lower; Windows only, elsewhere the check is skipped).
 
 The commands are the ones the lanes use (RESUME_STATE.md of each lane). Each command runs in the package folder
@@ -19,6 +19,13 @@ TABLE = [
      "the lane ran the files one at a time (106 tests); test_legacy_regression reads legacy scripts by absolute path"),
     ("L09", "lanes/L09_nucleotide_kmer_engine/code", [["-W", "ignore", "-m", "unittest", "discover", "-s", "tests", "-b"]], [],
      "the lane ran the files one at a time (188 tests, over 5 min in total); run per file with -p test_<name>.py"),
+    # nkmer 0.4.0 (branch review-2026-12-08): result states, gate controls C11-C19, default follow-up, report, exports.
+    # One pytest process per file, each under 5 min:  python -B tests/run_package_tests.py L09s
+    ("L09s", "lanes/L09_nucleotide_kmer_engine/code",
+     [["-W", "ignore", "-m", "pytest", f"tests/{t}.py", "-q", "-p", "no:cacheprovider"] for t in
+      ("test_wl70_c11_c19", "test_wl70_result_state", "test_followup", "test_report_states", "test_export", "test_nkmer",
+       "test_fc07b_gate", "test_fc07c_fixround")], [],
+     "pytest, one file per process; synthetic fixtures and planted fish only (no read set of a fish is opened)"),
 ]
 
 
@@ -35,9 +42,9 @@ def free_mb():
 
 
 def summarise(text, rc):
-    ran = re.findall(r"Ran (\d+) tests? in ([\d.]+)s", text)
+    ran = re.findall(r"Ran (\d+) tests? in ([\d.]+)s", text) or re.findall(r"(\d+) passed(?:, \d+ \w+)* in ([\d.]+)s", text)
     tail = [l for l in text.strip().splitlines()[-6:] if l.strip()]
-    status = re.findall(r"^(OK.*|FAILED \(.*\))$", text, re.M)
+    status = re.findall(r"^(OK.*|FAILED \(.*\)|=* ?\d+ (?:passed|failed).*)$", text, re.M)
     n = ran[-1][0] if ran else ""
     selftest = re.findall(r"(SELF-TEST (?:PASSED|FAILED)[^;\n]*)", text)
     verdict = status[-1] if status else (selftest[-1] if selftest else ("exit 0" if rc == 0 else f"exit {rc}"))
@@ -48,7 +55,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     opts = sys.argv[1:]
     timeout = int(opts[opts.index("--timeout") + 1]) if "--timeout" in opts else 300
-    min_free = int(opts[opts.index("--min-free-mb") + 1]) if "--min-free-mb" in opts else 300
+    min_free = int(opts[opts.index("--min-free-mb") + 1]) if "--min-free-mb" in opts else 1200
     args = [a for a in args if not a.isdigit()]
     day = datetime.date.today().isoformat()
     logs = os.path.join(REPO, "test_logs"); os.makedirs(logs, exist_ok=True)

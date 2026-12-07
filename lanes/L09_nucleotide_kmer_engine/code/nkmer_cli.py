@@ -7,6 +7,12 @@
   python nkmer_cli.py spectrum   ...       Layer 1: multiplicity spectrum of all k-mers of a (small) FASTA
   python nkmer_cli.py throughput           measured speed on a synthetic sequence
   python nkmer_cli.py settings             the one settings block (existing values vs proposals)
+  python nkmer_cli.py states     ...       result states + class notes + CC-aware report from a metrics table (no reads)
+  python nkmer_cli.py export     ...       GWAS / QTL exports (VCF, long TSV, matrices, annotation, covariates, sets)
+
+Since nkmer 0.4.0 `dosage` also writes, by default, the result state of every level x group (RESULT_STATE_*.tsv,
+CC_REPORT_*.tsv, FOLLOWUP_*.tsv) and the exports (export/); --no-states gives the 0.3.0 outputs only. The 0.3.0 files
+(sample_copy_estimates.tsv, marker_counts.tsv, control_depth.tsv, mixture_components.tsv) are unchanged.
 
 Arguments the tool resolves by itself: --reference (argument, else NKMER_REFERENCE, else "reference" in
 nkmer_paths.json next to this file), --exclude-bed / --exclude-fasta (argument, else the paths file), --cache-dir
@@ -118,7 +124,7 @@ def cmd_dosage(args):
     cat, S = _catalogue(args)
     cat.write(args.out)
     kmers = cat.markers.kmer_int.to_numpy()
-    est, mc, cd = [], [], []
+    est, mc, cd, met = [], [], [], []
     pol = nkmer.ReadPolicy(args.min_base_quality, S.drop_flags, not args.drop_duplicates, args.pair_policy)
     print(f"read policy: {pol.key()}")
     sources = [(s, nkmer.FastxSource(f.split(","), sample=s, policy=pol, read_source="full")) for s, f in (x.split("=", 1) for x in args.reads or [])]
@@ -130,9 +136,58 @@ def cmd_dosage(args):
         res = nkmer.estimate_dosage(cat, counts, sample, S, gc_matched=not args.no_gc_match,
                                     ploidy_factor=args.ploidy_factor)
         est.append(res.estimates); mc.append(res.marker_counts); cd.append(res.control_depth)
+        if not args.no_states:
+            met.append(nkmer.metrics_from_catalogue(cat, counts, sample, settings=S, gc_matched=not args.no_gc_match,
+                                                    ploidy_factor=args.ploidy_factor, policy=pol.key()))
     nkmer.DosageResult(pd.concat(est), pd.concat(mc), pd.concat(cd)).write(args.out)
+    if met:
+        _states_and_exports(pd.concat(met, ignore_index=True), args, estimates=pd.concat(est), cat=cat)
     print(pd.concat(est)[["sample", "level", "group", "estimator", "estimate", "n_regions", "n_tracts", "status", "qc_flags"]].to_string(index=False))
     print(f"wrote {args.out}")
+
+
+def _states_and_exports(metrics, args, estimates=None, cat=None):
+    """Default step after the dosage rows: result states, class notes, CC-aware report, follow-up bookkeeping, exports."""
+    from nkmer import report as RP, export as EX
+    read = lambda p: pd.read_csv(p, sep="	", comment="#") if p else None
+    out = RP.result_report(metrics, depth=read(getattr(args, "depth", None)), junction=read(getattr(args, "junction", None)),
+                           pedigree=getattr(args, "pedigree", None))
+    paths = RP.write_report(out, args.out)
+    print(out["summary"].to_string(index=False))
+    if len(out["not_followed"]):
+        print(f"{len(out['not_followed'])} row(s) in a trigger state were not followed: {os.path.basename(paths['not_followed'])} gives the reason of each")
+    ann = read(getattr(args, "annotation", None))
+    if ann is None and cat is not None:
+        ann = EX.annotation_from_targets(cat.targets, cat.levels)
+    fai = core.read_fai(args.reference) if getattr(args, "reference", None) else None
+    ex = EX.export_all(os.path.join(args.out, "export"), states=out["states"], estimates=None, annotation=ann,
+                       pedigree=getattr(args, "pedigree", None), k=getattr(cat, "k", None) or Settings().k,
+                       panel_version=getattr(cat, "panel_version", ""), contig_lengths={c: v[0] for c, v in fai.items()} if fai else None,
+                       version=nkmer.__version__)
+    print(f"wrote result states to {args.out} and exports to {os.path.dirname(ex['long'])}")
+    return out, ex
+
+
+def cmd_states(args):
+    if not args.metrics:
+        sys.exit("states needs --metrics <table of result_state.target_metrics / metrics_from_catalogue rows (.tsv)>")
+    args.out = args.out or os.path.join(os.path.dirname(os.path.abspath(args.metrics)), f"result_states_{datetime.date.today().isoformat()}")
+    _states_and_exports(pd.read_csv(args.metrics, sep="	", comment="#"), args)
+
+
+def cmd_export(args):
+    from nkmer import export as EX
+    if not args.states and not args.estimates:
+        sys.exit("export needs --states <RESULT_STATE_per_fish_x_target.tsv> and / or --estimates <sample_copy_estimates.tsv>")
+    read = lambda p: pd.read_csv(p, sep="	", comment="#", na_values=["NA"], keep_default_na=True) if p else None
+    src = args.states or args.estimates
+    args.out = args.out or os.path.join(os.path.dirname(os.path.abspath(src)), "export")
+    fai = core.read_fai(args.reference) if args.reference else None
+    ex = EX.export_all(args.out, states=read(args.states), estimates=read(args.estimates), annotation=read(args.annotation),
+                       pedigree=args.pedigree, k=args.k or Settings().k, contig_lengths={c: v[0] for c, v in fai.items()} if fai else None,
+                       min_fish=args.min_fish, version=nkmer.__version__, dosage_ranges=args.dosage_ranges)
+    for k_, v in ex.items():
+        print(f"{k_}	{v}")
 
 
 def cmd_profile(args):
@@ -306,6 +361,29 @@ def main(argv=None):
             p.add_argument("--pair-policy", default=Settings().pair_policy, choices=["both", "first_only"])
             p.add_argument("--no-gc-match", action="store_true")
             p.add_argument("--ploidy-factor", type=float, default=1.0)
+            p.add_argument("--no-states", action="store_true", help="0.3.0 outputs only: no result states, report or exports")
+            p.add_argument("--pedigree", help="fish table (.tsv): sample / fish_id, family, CC, population (looked up, never inferred)")
+            p.add_argument("--annotation", help="feature annotation (.tsv) for the exports; default: built from the target table")
+            p.add_argument("--depth", help="optional table sample, target, depth_estimate (same unit as the dosage)")
+            p.add_argument("--junction", help="optional table of junction rows (sample, target, junction_n_words, ...)")
+    p = sub.add_parser("states", help="result states, class notes, CC-aware report and exports from a metrics table (no reads)")
+    p.add_argument("--metrics")
+    p.add_argument("--depth")
+    p.add_argument("--junction")
+    p.add_argument("--pedigree")
+    p.add_argument("--annotation")
+    p.add_argument("--reference", help="FASTA with .fai: contig order and lengths of the VCF header (optional)")
+    p.add_argument("--out")
+    p = sub.add_parser("export", help="GWAS / QTL exports from state rows and / or estimate rows")
+    p.add_argument("--states")
+    p.add_argument("--estimates")
+    p.add_argument("--annotation")
+    p.add_argument("--pedigree")
+    p.add_argument("--reference")
+    p.add_argument("--k", type=int)
+    p.add_argument("--min-fish", type=int, default=3, help="tested fish per group for a fixed difference row (default 3)")
+    p.add_argument("--dosage-ranges", action="store_true", help="also list group pairs with disjoint dosage ranges (descriptive)")
+    p.add_argument("--out")
     p = sub.add_parser("profile")
     p.add_argument("--fasta", required=True)
     p.add_argument("--ks", default="11,15,21,25,31")
@@ -349,7 +427,7 @@ def main(argv=None):
         return 0 if ok else 1
     {"discover": cmd_discover, "dosage": cmd_dosage, "profile": cmd_profile, "spectrum": cmd_spectrum,
      "throughput": cmd_throughput, "settings": cmd_settings, "cram-plan": cmd_cram_plan, "control-matrix": cmd_control_matrix,
-     "rebuild": cmd_rebuild}[args.cmd](args)
+     "rebuild": cmd_rebuild, "states": cmd_states, "export": cmd_export}[args.cmd](args)
     return 0
 
 
