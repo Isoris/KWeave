@@ -31,3 +31,17 @@ it cannot run from this copy. The lane keeps the files.
 
 Keep the GitHub repository **private** until the paper is published. Before making it public: the fish ids, the
 coordinates and the absolute paths need a decision.
+
+## Addendum 2026-12-08 (branch `review-2026-12-08`)
+
+Same patterns searched in the files added on the branch.
+
+| check | result | action |
+|---|---|---|
+| keys, tokens, passwords, e-mail addresses | none found | none |
+| fish / sample identifiers | `pilot/wl70_gate_c11_c19.py` names two fish ids in one comment line (`CGA046`, `CGA315`); the synced `pilot/fc07c_*` files keep the three ids listed above. `nkmer/*.py`, the new tests, `SPEC.md`, `MANUAL.md`, `INTERFACE.md`: none (tests use planted fish `A0`, `H0`, `Z` ...) | kept, same decision as above |
+| family / component labels | new tests use fake labels (`F6`, `F11`, `CC5`, `FA` ...) in fake pedigrees; no fish table of the cohort is in the repository | none |
+| population results | `docs/REVIEW_2026-12-08.md` gives aggregate counts of result states over the stored cohort table (rows per state, no fish id, no family) | kept; author decides before going public |
+| sequence data, long nucleotide strings | none | none |
+| absolute paths | 3 pilots added (`wl70_gate_c11_c19.py`, `c19_f1_longread_pass.py`, `wl70_md5_inventory.py`) hold lane paths on `D:` / `E:`; `tests/test_wl70_c11_c19.py` holds two fake paths as strings. `docs/ABSOLUTE_PATHS.md` was not regenerated | kept; to be turned into settings before a public release |
+| files over 5 MB | none | none |

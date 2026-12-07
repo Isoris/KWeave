@@ -38,6 +38,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from . import maturity as MT
 from . import result_state as RS
 from .report import read_pedigree
 
@@ -323,6 +324,7 @@ def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_len
         fh.write(f"##source={SOURCE_TOOL} {version}\n".replace(" \n", "\n"))
         fh.write("##kweave_note=DS is a k-mer dosage estimate in assembled-unit equivalents relative to single-copy control words. "
                  "It is not a copy number and not a diploid alternate-allele dosage. Missing states are '.', never 0.\n")
+        fh.write(f"##kweave_maturity={MT.label('export:vcf')} {MT.reason('export:vcf')}" + chr(10))
         fh.write("##kweave_coordinates=POS = start0 + 1 (1-based); END = end of the 0-based half-open interval [start0, end) of the feature annotation\n")
         fh.write('##ALT=<ID=KDOS,Description="Feature measured by k-mer dosage (word set, copy, locus, cluster or family); not a called copy-number variant">\n')
         fh.write('##INFO=<ID=END,Number=1,Type=Integer,Description="End position of the feature (1-based inclusive = end of the 0-based half-open interval)">\n')
@@ -447,6 +449,8 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
                        n_vcf_records=int(n_vcf), n_features_not_in_vcf=int(len(skipped)), states=long.state.value_counts().to_dict(),
                        value_type=VALUE_TYPE, value_states=list(VALUE_STATES), missing_states=list(MISSING_STATES),
                        coordinates="feature annotation: 0-based, half-open [start0, end); VCF POS = start0 + 1, INFO END = end",
-                       fish_id="fish ID = SRA sample name (the `sample` of the engine)", files={k_: os.path.basename(v) for k_, v in paths.items()}),
+                       fish_id="fish ID = SRA sample name (the `sample` of the engine)", files={k_: os.path.basename(v) for k_, v in paths.items()},
+                       maturity={k_: MT.label("export:" + k_) for k_ in paths},
+                       maturity_reason={k_: MT.reason("export:" + k_) for k_ in paths if MT.label("export:" + k_) != MT.TESTED}),
                   fh, indent=1)
     return paths

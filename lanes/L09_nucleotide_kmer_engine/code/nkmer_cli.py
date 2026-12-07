@@ -9,6 +9,10 @@
   python nkmer_cli.py settings             the one settings block (existing values vs proposals)
   python nkmer_cli.py states     ...       result states + class notes + CC-aware report from a metrics table (no reads)
   python nkmer_cli.py export     ...       GWAS / QTL exports (VCF, long TSV, matrices, annotation, covariates, sets)
+  python nkmer_cli.py maturity   [--out F] [--markdown]   maturity label of every step, export and command
+
+Every command prints its maturity label ([TESTED] / [EXPERIMENTAL] / [METHOD NOT YET CORRECT]); a step labelled
+[METHOD NOT YET CORRECT] raises a run-time warning (nkmer/maturity.py).
 
 Since nkmer 0.4.0 `dosage` also writes, by default, the result state of every level x group (RESULT_STATE_*.tsv,
 CC_REPORT_*.tsv, FOLLOWUP_*.tsv) and the exports (export/); --no-states gives the 0.3.0 outputs only. The 0.3.0 files
@@ -149,7 +153,7 @@ def cmd_dosage(args):
 def _states_and_exports(metrics, args, estimates=None, cat=None):
     """Default step after the dosage rows: result states, class notes, CC-aware report, follow-up bookkeeping, exports."""
     from nkmer import report as RP, export as EX
-    read = lambda p: pd.read_csv(p, sep="	", comment="#") if p else None
+    read = lambda p: pd.read_csv(p, sep="\t", comment="#") if p else None
     out = RP.result_report(metrics, depth=read(getattr(args, "depth", None)), junction=read(getattr(args, "junction", None)),
                            pedigree=getattr(args, "pedigree", None))
     paths = RP.write_report(out, args.out)
@@ -172,14 +176,14 @@ def cmd_states(args):
     if not args.metrics:
         sys.exit("states needs --metrics <table of result_state.target_metrics / metrics_from_catalogue rows (.tsv)>")
     args.out = args.out or os.path.join(os.path.dirname(os.path.abspath(args.metrics)), f"result_states_{datetime.date.today().isoformat()}")
-    _states_and_exports(pd.read_csv(args.metrics, sep="	", comment="#"), args)
+    _states_and_exports(pd.read_csv(args.metrics, sep="\t", comment="#"), args)
 
 
 def cmd_export(args):
     from nkmer import export as EX
     if not args.states and not args.estimates:
         sys.exit("export needs --states <RESULT_STATE_per_fish_x_target.tsv> and / or --estimates <sample_copy_estimates.tsv>")
-    read = lambda p: pd.read_csv(p, sep="	", comment="#", na_values=["NA"], keep_default_na=True) if p else None
+    read = lambda p: pd.read_csv(p, sep="\t", comment="#", na_values=["NA"], keep_default_na=True) if p else None
     src = args.states or args.estimates
     args.out = args.out or os.path.join(os.path.dirname(os.path.abspath(src)), "export")
     fai = core.read_fai(args.reference) if args.reference else None
@@ -187,7 +191,16 @@ def cmd_export(args):
                        pedigree=args.pedigree, k=args.k or Settings().k, contig_lengths={c: v[0] for c, v in fai.items()} if fai else None,
                        min_fish=args.min_fish, version=nkmer.__version__, dosage_ranges=args.dosage_ranges)
     for k_, v in ex.items():
-        print(f"{k_}	{v}")
+        print(f"{k_}\t{v}")
+
+
+def cmd_maturity(args):
+    from nkmer import maturity as MT
+    t = MT.table()
+    if args.out:
+        t.to_csv(args.out, sep="\t", index=False, lineterminator="\n")
+        print(f"wrote {args.out}")
+    print(MT.markdown_table() if args.markdown else t[["key", "maturity", "reason"]].to_string(index=False))
 
 
 def cmd_profile(args):
@@ -374,6 +387,9 @@ def main(argv=None):
     p.add_argument("--annotation")
     p.add_argument("--reference", help="FASTA with .fai: contig order and lengths of the VCF header (optional)")
     p.add_argument("--out")
+    p = sub.add_parser("maturity", help="maturity label of every step, export and command")
+    p.add_argument("--out", help="write the table as TSV")
+    p.add_argument("--markdown", action="store_true")
     p = sub.add_parser("export", help="GWAS / QTL exports from state rows and / or estimate rows")
     p.add_argument("--states")
     p.add_argument("--estimates")
@@ -422,12 +438,18 @@ def main(argv=None):
     p.add_argument("--cache-dir")
     p.add_argument("--out")
     args = ap.parse_args(argv)
+    from nkmer import maturity as MT
+    MT.announce("cli:" + (args.cmd or "selftest"))
+    if args.cmd == "dosage" and not args.no_states:
+        MT.announce("step:result_state_generic_catalogue_path")
+    if args.cmd == "cram-plan" and args.regions_bed:
+        MT.announce("step:count_region_mode")
     if args.cmd in (None, "selftest"):
         ok, _ = selftest()
         return 0 if ok else 1
     {"discover": cmd_discover, "dosage": cmd_dosage, "profile": cmd_profile, "spectrum": cmd_spectrum,
      "throughput": cmd_throughput, "settings": cmd_settings, "cram-plan": cmd_cram_plan, "control-matrix": cmd_control_matrix,
-     "rebuild": cmd_rebuild, "states": cmd_states, "export": cmd_export}[args.cmd](args)
+     "rebuild": cmd_rebuild, "states": cmd_states, "export": cmd_export, "maturity": cmd_maturity}[args.cmd](args)
     return 0
 
 

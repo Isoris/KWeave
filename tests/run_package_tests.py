@@ -4,7 +4,7 @@
 Run with no arguments:   python -B tests/run_package_tests.py             (every package of the table)
                          python -B tests/run_package_tests.py L19 L21     (only these lanes)
 Options: --timeout <s> (default 300 per command), --min-free-mb <MB> (default 1200: a package is skipped when free memory
-is lower; Windows only, elsewhere the check is skipped).
+is still lower after --wait-s <s> seconds of waiting, default 900; Windows only, elsewhere the check is skipped).
 
 The commands are the ones the lanes use (RESUME_STATE.md of each lane). Each command runs in the package folder
 (lanes/<lane>/code). Output goes to test_logs/ (ignored by git); the summary goes to docs/TEST_RESULTS_<date>.tsv.
@@ -23,7 +23,7 @@ TABLE = [
     # One pytest process per file, each under 5 min:  python -B tests/run_package_tests.py L09s
     ("L09s", "lanes/L09_nucleotide_kmer_engine/code",
      [["-W", "ignore", "-m", "pytest", f"tests/{t}.py", "-q", "-p", "no:cacheprovider"] for t in
-      ("test_wl70_c11_c19", "test_wl70_result_state", "test_followup", "test_report_states", "test_export", "test_nkmer",
+      ("test_wl70_c11_c19", "test_wl70_result_state", "test_followup", "test_report_states", "test_export", "test_maturity", "test_nkmer",
        "test_fc07b_gate", "test_fc07c_fixround")], [],
      "pytest, one file per process; synthetic fixtures and planted fish only (no read set of a fish is opened)"),
 ]
@@ -56,6 +56,7 @@ def main():
     opts = sys.argv[1:]
     timeout = int(opts[opts.index("--timeout") + 1]) if "--timeout" in opts else 300
     min_free = int(opts[opts.index("--min-free-mb") + 1]) if "--min-free-mb" in opts else 1200
+    wait_s = int(opts[opts.index("--wait-s") + 1]) if "--wait-s" in opts else 900
     args = [a for a in args if not a.isdigit()]
     day = datetime.date.today().isoformat()
     logs = os.path.join(REPO, "test_logs"); os.makedirs(logs, exist_ok=True)
@@ -67,6 +68,10 @@ def main():
         cwd = os.path.join(REPO, *folder.split("/"))
         for i, cmd in enumerate(cmds, 1):
             fm = free_mb()
+            t_wait = time.time()
+            while fm is not None and fm < min_free and time.time() - t_wait < wait_s:      # wait for memory before skipping
+                time.sleep(20)
+                fm = free_mb()
             if fm is not None and fm < min_free:
                 rows.append([lane, " ".join(["python", "-B"] + cmd), "", "SKIPPED", f"free memory {fm} MB < {min_free} MB", "", note])
                 print(f"[{lane}] skipped: free memory {fm} MB"); continue

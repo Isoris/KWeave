@@ -37,7 +37,7 @@ from .gate import (REQUIRED_CONTROLS, control_matrix, ControlLedger, ControlGate
 from .cramsource import read_group_platform
 from . import core, bamio, stream, normalise, depth, panel, regions, controlsets, gate
 # branch review-2026-12-08 (nkmer 0.4.0): result states, default follow-up, CC-aware report, GWAS / QTL exports
-from . import gate_controls, result_state, followup, report, export
+from . import gate_controls, result_state, followup, report, export, maturity
 from .result_state import STATES as RESULT_STATES, Params as ResultStateParams, target_metrics, assign_states, class_notes, metrics_from_catalogue
 from .report import result_report, write_report, read_pedigree
 from .export import export_all

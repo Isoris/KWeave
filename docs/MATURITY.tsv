@@ -1,0 +1,66 @@
+key	kind	name	maturity	reason
+step:discover	step	discover	[TESTED]	marker catalogue and resolvability: planted fixture with known answers (tests/test_nkmer.py)
+step:count_reads	step	count_reads	[TESTED]	exact counts against a naive counter; cache reuse (tests/test_nkmer.py, test_fc07b_stream.py)
+step:count_region_mode	step	count_region_mode	[METHOD NOT YET CORRECT]	region-first extraction as the read source of a DOSAGE: the region store failed the region-against-full parity rule in one of three fish (recovered share 0.986-0.989 of the spacer words, rule 0.99); use full decode for dosage
+step:dosage_estimators	step	dosage_estimators	[TESTED]	direct_q / assembly_ratio / copy_presence / copy_sum: planted dosages within the fixture tolerances (self-test)
+step:dosage_mapq20_policies	step	dosage_mapq20_policies	[EXPERIMENTAL]	estimates under MAPQ >= 20 policies: no POS- spike can be built for them from single-copy words (open question WL70-Q8)
+step:panel_dosage	step	panel_dosage	[TESTED]	frozen-panel ratio of sums under several control sets: planted tests (tests/test_fc07b_panel.py)
+step:result_state	step	result_state	[TESTED]	planted POS- and must-fail NEG- case per state; stored cohort table reproduced row by row
+step:result_state_low_split_and_class_note	step	result_state_low_split_and_class_note	[TESTED]	planted tests (tests/test_report_states.py, test_wl70_result_state.py)
+step:result_state_generic_catalogue_path	step	result_state_generic_catalogue_path	[EXPERIMENTAL]	metrics_from_catalogue: tested on the synthetic fixture only; its ratio of sums is not compared with the tract-balanced estimators of estimate_dosage; thresholds were set for large panels
+step:followup_trigger_rule	step	followup_trigger_rule	[TESTED]	fewer-than-half rule: planted tests, with the must-fail side
+step:followup_tile_profile_and_strict_runs	step	followup_tile_profile_and_strict_runs	[TESTED]	planted interval recovered within 400 bp; comparison-fish rule; planted tests
+step:followup_intervals	step	followup_intervals	[EXPERIMENTAL]	covered-tile share 0.2, 3-tile cap and 10-kb no-decision limit were chosen after seeing the cohort data; the rule does what it states (planted tests), the constants are not validated on independent data
+step:followup_chance_check	step	followup_chance_check	[EXPERIMENTAL]	independent-tile binomial redraw: without information at a flank not-covered share under about 0.10 (the cohort depth); a floor for sampling chance, not a model of multi-tile sequence differences
+step:followup_depth_guard	step	followup_depth_guard	[EXPERIMENTAL]	flank word mean < 3 and interval < 10 kb: chosen thresholds, not calibrated
+step:followup_junction_tier	step	followup_junction_tier	[TESTED]	planted joint with reads over it gives the supported tier, breakpoints exact; must-fail cases; no real-data case has met the tier yet, and one joint is one site (sampling at low depth)
+step:cc_report	step	cc_report	[TESTED]	fake pedigree with known sharing counts; descriptive only
+step:gate_controls_C11_C18	step	gate_controls_C11_C18	[TESTED]	planted POS- and must-fail NEG- case per control (tests/test_wl70_c11_c19.py); C14 spike sensitivity stated in the row
+step:gate_C15_C17_single_family	step	gate_C15_C17_single_family	[EXPERIMENTAL]	with a single-family catalogue these measure coverage only, not specificity; no pass rule (open question WL70-Q7)
+step:gate_C19_long_read_pass	step	gate_C19_long_read_pass	[EXPERIMENTAL]	designed with a checkpointed counter and planted resume tests; the read pass itself has not been run
+export:long	export	long	[TESTED]	planted states: values, missing-with-reason, never 0 (tests/test_export.py)
+export:matrix	export	matrix	[TESTED]	pivot of the long table; planted test
+export:state_matrix	export	state_matrix	[TESTED]	pivot of the long table; planted test
+export:annotation	export	annotation	[TESTED]	coordinates, parents and links from a target table with known answers
+export:covariates	export	covariates	[TESTED]	fake pedigree with known answers
+export:fam	export	fam	[TESTED]	known-answer lines; parents only when the pedigree table gives them
+export:group_summary	export	group_summary	[TESTED]	planted families with known counts
+export:fixed_differences	export	fixed_differences	[EXPERIMENTAL]	found / not-found rows pass planted POS- and NEG- cases, but the min_fish default (3) is a chosen value and the table is a sample-level description, not a population test; the optional dosage-range rows are met by sampling in small groups
+export:vcf	export	vcf	[EXPERIMENTAL]	content checked field by field in a planted test; the file has not been read by an independent parser (bcftools, PLINK) and <KDOS> with an unbounded DS is not a standard record
+export:vcf_not_exported	export	vcf_not_exported	[TESTED]	planted feature without coordinates is listed with the reason
+export:feature_sets	export	feature_sets	[TESTED]	long set table from the annotation links; planted test
+export:plink_set	export	plink_set	[EXPERIMENTAL]	format written as documented; not yet read by PLINK / GCTA
+export:regenie_setlist	export	regenie_setlist	[EXPERIMENTAL]	format written as documented; not yet read by REGENIE / SAIGE-GENE
+export:regenie_anno	export	regenie_anno	[EXPERIMENTAL]	format written as documented; not yet read by REGENIE / SAIGE-GENE
+export:regenie_masks	export	regenie_masks	[EXPERIMENTAL]	format written as documented; not yet read by REGENIE / SAIGE-GENE
+export:manifest	export	manifest	[TESTED]	counts checked in a planted test
+report_table:states	report_table	states	[TESTED]	see step:result_state
+report_table:class_notes	report_table	class_notes	[TESTED]	see step:result_state_low_split_and_class_note
+report_table:summary	report_table	summary	[TESTED]	counts of the state table
+report_table:cc_report	report_table	cc_report	[TESTED]	see step:cc_report
+report_table:triggers	report_table	triggers	[TESTED]	see step:followup_trigger_rule
+report_table:not_followed	report_table	not_followed	[TESTED]	every row in a trigger state that is not followed is listed with the reason; planted test
+report_table:profiles	report_table	profiles	[TESTED]	see step:followup_tile_profile_and_strict_runs
+report_table:runs	report_table	runs	[TESTED]	see step:followup_tile_profile_and_strict_runs
+report_table:intervals	report_table	intervals	[EXPERIMENTAL]	see step:followup_intervals, step:followup_chance_check, step:followup_depth_guard
+report_table:junction	report_table	junction	[TESTED]	see step:followup_junction_tier
+report_table:junction_words	report_table	junction_words	[TESTED]	see step:followup_junction_tier
+report_table:clip_clusters	report_table	clip_clusters	[TESTED]	see step:followup_junction_tier
+report_table:per_copy	report_table	per_copy	[EXPERIMENTAL]	passes the caller's per-copy rows through; the per-copy word logic of the first cohort follow-up is not packaged
+cli:selftest	cli	selftest	[TESTED]	synthetic fixture end to end
+cli:discover	cli	discover	[TESTED]	see step:discover
+cli:dosage	cli	dosage	[TESTED]	0.3.0 tables: see step:dosage_estimators; the default result states of this command use the generic catalogue path, which is [EXPERIMENTAL] (step:result_state_generic_catalogue_path)
+cli:states	cli	states	[TESTED]	see step:result_state; the follow-up tables it may write carry their own labels
+cli:export	cli	export	[TESTED]	see the export:* rows; the VCF and the set files are [EXPERIMENTAL]
+cli:profile	cli	profile	[TESTED]	multi-k similarity profile: planted fixture (tests/test_nkmer.py)
+cli:spectrum	cli	spectrum	[TESTED]	multiplicity spectrum: planted fixture
+cli:throughput	cli	throughput	[TESTED]	speed measurement on a synthetic sequence; thread count must not change the result (asserted)
+cli:settings	cli	settings	[TESTED]	prints the settings block
+cli:cram-plan	cli	cram-plan	[TESTED]	prints the samtools command (dry mode); with --regions-bed it plans a region-mode source: see step:count_region_mode
+cli:control-matrix	cli	control-matrix	[TESTED]	prints the 19 controls
+cli:rebuild	cli	rebuild	[TESTED]	panel rebuild on another assembly version and word-state comparison: planted tests (tests/test_fc07b_panel.py)
+cli:maturity	cli	maturity	[TESTED]	prints this table
+feature:aamultik_profile	feature	aamultik_profile	[TESTED]	multi-k pair profiles: synthetic fixture with planted lineages; legacy J4 mode regression-tested
+feature:aamultik_calibrate_rank	feature	aamultik_calibrate_rank	[EXPERIMENTAL]	every threshold is a proposal (author decisions D1-D8 open); the real regression fixture is not in this repository
+feature:aamultik_sixframe	feature	aamultik_sixframe	[TESTED]	planted forward / reverse copies in DNA windows
+feature:otosynteny	feature	otosynteny	[EXPERIMENTAL]	planted fixture passes; thresholds are proposals chosen from the NEG- controls of the real pairs

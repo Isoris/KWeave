@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 from . import followup as FU
+from . import maturity as MT
 from . import result_state as RS
 
 REPORT_TABLES = ("states", "class_notes", "cc_report", "triggers", "not_followed", "profiles", "runs", "intervals", "junction",
@@ -98,7 +99,10 @@ def result_report(metrics: pd.DataFrame, depth: pd.DataFrame = None, junction: p
                                  max_covered_run_tiles=FU.MAX_COVERED_RUN, max_no_decision_bp=FU.MAX_NO_DECISION_BP,
                                  min_flank_word_mean=FU.MIN_FLANK_WORD_MEAN, min_interval_bp_at_low_depth=FU.MIN_INTERVAL_BP_AT_LOW_DEPTH,
                                  low_tested_density=FU.LOW_TESTED_DENSITY),
-                             pedigree_given=ped is not None, followup_given=followup is not None and run_followup)
+                             pedigree_given=ped is not None, followup_given=followup is not None and run_followup,
+                             maturity=MT.labels_of("report_table"),
+                             maturity_steps={k: v[1] for k, v in MT.MATURITY.items() if k.startswith("step:result_state") or k.startswith("step:followup")
+                                             or k == "step:cc_report"})
     return out
 
 

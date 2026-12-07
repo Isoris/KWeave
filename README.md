@@ -9,6 +9,14 @@
 **Citation and archive.** Version 0.1.1-pre was published on Zenodo on 2026-12-03: version DOI `10.5281/zenodo.24764871`, concept DOI `10.5281/zenodo.24755047` (all versions). The deposited archive was built from commit 79f366d. Citation metadata: `CITATION.cff`; Zenodo metadata: `.zenodo.json` and `docs/zenodo/`.
 <!-- DOI:END -->
 
+<!-- BRANCH:BEGIN -->
+**Branch `review-2026-12-08` (not released).** `nkmer` 0.4.0: result state per fish x target (with "not found" as a
+state of its own), default follow-up of low rows, CC-aware report, exports for GWAS / QTL / breeding analyses, gate
+controls C11-C19, one maturity label per step and export (`docs/MATURITY.tsv`). Read `SPEC.md` (rules), `MANUAL.md` (how to run), `INTERFACE.md` (files, identifiers, coordinates),
+`CHANGES.md` (compatibility), `docs/REVIEW_2026-12-08.md` (review). The files named in `REPO_ONLY` of
+`tools/sync_from_lanes.py` are written in this repository; the other files under `lanes/` are lane copies.
+<!-- BRANCH:END -->
+
 **KWeave = "Multi-k similarity, containment and diagnostic marker discovery".**
 
 An independent sequence-analysis command-line tool that HOGweave and the population read analysis (CRAM k-mers) both reuse.
@@ -47,7 +55,7 @@ State is copied from the lane receipts and ledger (`LEDGER.tsv` of WL12); nothin
 
 | package | lane of origin | version | what it does | state (from the receipts) |
 |---|---|---|---|---|
-| `nkmer` (+ `nkmer_cli.py`, `pilot/`, `target_definitions/`) | L09 nucleotide k-mer engine | 0.3.0 | shared nucleotide k-mer engine: spectra, marker incidence, read-count dosage; count cache; off-target and exclusion screen; GC-matched controls and control gate; resolvability per level; CRAM / BAM source with region-first and bait extraction; MAPQ bins (1 Dec) | tested on fixtures (lane: 188 tests, one file at a time); H regression on 3 cached fish; 30-fish cohort count (F-C07c, outputs on D:, check data); no population run of record |
+| `nkmer` (+ `nkmer_cli.py`, `pilot/`, `target_definitions/`) | L09 nucleotide k-mer engine | 0.4.0 on this branch (0.3.0 in the lane) | shared nucleotide k-mer engine: spectra, marker incidence, read-count dosage; count cache; off-target and exclusion screen; GC-matched controls and control gate; resolvability per level; CRAM / BAM source with region-first and bait extraction; MAPQ bins (1 Dec) | tested on fixtures (lane: 188 tests, one file at a time); H regression on 3 cached fish; 30-fish cohort count (F-C07c, outputs on D:, check data); no population run of record |
 | `aamultik` (+ `multik.py`, `otosynteny/`, `oto.py`, `tools/`) | L07 multi-k protein matcher | no version string | multi-k (k = 2-8) amino-acid protein / domain matcher; legacy distinct-set J4 kept as a regression-tested mode; one-to-one synteny position measure (`otosynteny`) | implemented and tested on fixtures (lane: 106 tests); `otosynteny` run on the real one-to-one pairs (lane results); thresholds are proposals (author decisions D1-D8 open) |
 
 ## Tests
@@ -60,15 +68,21 @@ cd lanes/L09_nucleotide_kmer_engine/code    PYTHONDONTWRITEBYTECODE=1 python -B 
                                             (the lane runs it one file at a time: -p test_<name>.py; over 5 min in total)
 ```
 
-Or both, one after the other: `python -B tests/run_package_tests.py`. Results from this repository copy:
+The `nkmer` 0.4.0 files (states, follow-up, report, exports, gate controls; pytest, one process per file, each under
+5 min): `python -B tests/run_package_tests.py L09s`.
+
+Or both lanes, one after the other: `python -B tests/run_package_tests.py L07 L09`. Results from this repository copy:
 `docs/TEST_RESULTS_2026-12-01.tsv`. 
+
+Run from this copy on 2026-12-08 (branch `review-2026-12-08`): the 9 `nkmer` files of the `L09s` row, 175 tests, 0 failed
+(`docs/TEST_RESULTS_2026-12-08.tsv`); L07 106 tests, the same 2 not passing as below.
 
 Run from this copy on 2026-12-01: L07 106 tests (per file), 104 pass, 2 fail, both on the excluded real regression fixture;
 L09 `tests.test_nkmer` 52 OK; the other 12 L09 test files were not run (over the 5-min budget, low free memory).
 
 ## Inputs expected
 
-Python 3.11 with numpy, pandas (L09 pilots also matplotlib; no external k-mer counter: `nkmer` has its own BGZF / BAM reader,
+Python 3.11 with numpy, pandas, scipy (result states), pytest (0.4.0 tests) (L09 pilots also matplotlib and psutil; no external k-mer counter: `nkmer` has its own BGZF / BAM reader,
 `samtools` under WSL for CRAM). Paths of the reference, exclusion BED and cache come from `nkmer_paths.json` when no argument
 is given. The production pilots read fClaHyb v1.0.1 / v1.0.2 FASTA and the population CRAMs from the author's disks.
 
