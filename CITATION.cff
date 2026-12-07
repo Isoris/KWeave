@@ -2,11 +2,18 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "KWeave: multi-k similarity, containment and diagnostic marker discovery"
-version: "0.1.0-pre"
-date-released: "2026-12-02"
+version: "0.1.1-pre"
+date-released: "2026-12-03"
 license: MIT
 repository-code: "https://github.com/Isoris/KWeave"
-doi: "10.5281/zenodo.24755048"
+doi: "10.5281/zenodo.24764871"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24764871"
+    description: "Version DOI (0.1.1-pre)"
+  - type: doi
+    value: "10.5281/zenodo.24755047"
+    description: "Concept DOI (all versions)"
 authors:
   - family-names: "ANDRES"
     given-names: "Quentin Ludovic Stephane"
@@ -23,4 +30,4 @@ keywords:
   - "Clarias"
   - "catfish"
   - "bioinformatics pipeline"
-# The DOI above is RESERVED on Zenodo (draft 24755048, not published on 2026-12-02); it resolves once the record is published.
+# Published on Zenodo on 2026-12-03 (record 24764871, version 0.1.1-pre; version DOI 10.5281/zenodo.24764871, concept DOI 10.5281/zenodo.24755047).

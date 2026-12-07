@@ -5,7 +5,7 @@
 <!-- SYNC:END -->
 
 <!-- DOI:BEGIN -->
-**Citation and archive.** Zenodo DOI reserved for this pre-release: `10.5281/zenodo.24755048` (draft record 24755048, not published yet; the DOI resolves once the record is published). Citation metadata: `CITATION.cff`; Zenodo metadata: `.zenodo.json` and `docs/zenodo/`.
+**Citation and archive.** Version 0.1.1-pre was published on Zenodo on 2026-12-03: version DOI `10.5281/zenodo.24764871`, concept DOI `10.5281/zenodo.24755047` (all versions). The deposited archive was built from commit 79f366d. Citation metadata: `CITATION.cff`; Zenodo metadata: `.zenodo.json` and `docs/zenodo/`.
 <!-- DOI:END -->
 
 **KWeave = "Multi-k similarity, containment and diagnostic marker discovery".**
