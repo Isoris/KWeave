@@ -215,6 +215,8 @@ result. One source: `nkmer/maturity.py`. Machine-readable copies: `docs/MATURITY
 | `step:gate_controls_C11_C18` | [TESTED] | planted POS- and must-fail NEG- case per control (tests/test_wl70_c11_c19.py); C14 spike sensitivity stated in the row |
 | `step:gate_C15_C17_single_family` | [EXPERIMENTAL] | with a single-family catalogue these measure coverage only, not specificity; no pass rule (open question WL70-Q7) |
 | `step:gate_C19_long_read_pass` | [EXPERIMENTAL] | designed with a checkpointed counter and planted resume tests; the read pass itself has not been run |
+| `step:pedigree_family_cc_broodlink` | [METHOD NOT YET CORRECT] | family / CC / parent columns come from BroodLink relatedness-based family inference, which the author labelled [METHOD NOT YET CORRECT] (8 Dec 2026); every file that carries or groups by them takes this label |
+| `step:dosage_policy_not_in_maturity_map` | [EXPERIMENTAL] | a policy name that is not in nkmer/maturity.py POLICY_MATURITY: how far it is validated is not stated |
 | `export:long` | [TESTED] | planted states: values, missing-with-reason, never 0 (tests/test_export.py) |
 | `export:matrix` | [TESTED] | pivot of the long table; planted test |
 | `export:state_matrix` | [TESTED] | pivot of the long table; planted test |
@@ -223,7 +225,8 @@ result. One source: `nkmer/maturity.py`. Machine-readable copies: `docs/MATURITY
 | `export:fam` | [TESTED] | known-answer lines; parents only when the pedigree table gives them |
 | `export:group_summary` | [TESTED] | planted families with known counts |
 | `export:fixed_differences` | [EXPERIMENTAL] | found / not-found rows pass planted POS- and NEG- cases, but the min_fish default (3) is a chosen value and the table is a sample-level description, not a population test; the optional dosage-range rows are met by sampling in small groups |
-| `export:vcf` | [EXPERIMENTAL] | content checked field by field in a planted test; the file has not been read by an independent parser (bcftools, PLINK) and <KDOS> with an unbounded DS is not a standard record |
+| `export:vcf` | [EXPERIMENTAL] | content checked field by field in a planted test; the file has not been read by an independent parser (bcftools, PLINK); the dosage is in FORMAT VAL (GT ./.), not in DS, and <KDOS> is not a standard allele |
+| `export:crosswalk` | [TESTED] | feature id -> native id of every feature; collisions refused (planted tests, tests/test_export_fix_2026_12_12.py) |
 | `export:vcf_not_exported` | [TESTED] | planted feature without coordinates is listed with the reason |
 | `export:feature_sets` | [TESTED] | long set table from the annotation links; planted test |
 | `export:plink_set` | [EXPERIMENTAL] | format written as documented; not yet read by PLINK / GCTA |

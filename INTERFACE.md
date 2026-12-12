@@ -24,13 +24,13 @@ KWeave does not group gene copies. Groups (family, subfamily, locus, HOG, cluste
 | word class / word set | `target_class` of a panel; in frozen-panel runs the state rows use `target` = `<family>\|<word set>` (e.g. `aerolysin_like\|Gar_words`). | state rows |
 | word (k-mer) | `kmer` = the canonical k-long string (the smaller of the word and its reverse complement); `kmer_int` = its 2-bit integer (uint64; in memory and `.npy` only). | marker tables, count arrays |
 | panel | `panel_version` (hash of targets + settings + reference sha256) in `run_manifest.json`; bound to the reference by sha256. | catalogue, manifests |
-| **feature** (exports) | `feature_id = <feature_level>:<native id>`; whitespace, `;`, `,`, `=` are replaced by `_`. `feature_level` = `word_set`, or the level name of the target table (`copy`, `locus`, `subfamily`, `family`, ...). Examples: `word_set:aerolysin_like\|Gar_words`, `copy:LOC000000001`, `family:TRIM16_like`. | every export file; VCF `ID` |
-| set | `<set_type>:<value>` with set_type in `gene`, `domain`, `cluster`, `hog`, `family`, `inversion`, `satellite_array`; or a parent `feature_id`. | set files |
+| **feature** (exports) | `feature_id = <feature_level>:<key>`; key = the native id, except a copy: `<Hap>:<gene id>` (CR-87-1, 0.4.1; panel id in `native_id`); whitespace, `;`, `,`, `=` are replaced by `_`, and two native ids that give one feature id are refused. `feature_level` = `word_set`, or the level name of the target table (`copy`, `locus`, `subfamily`, `family`, ...). Examples: `word_set:aerolysin_like\|Gar_words`, `copy:Gar:LOC128520195`, `family:TRIM16_like`. | every export file; VCF `ID`; `feature_crosswalk.tsv` |
+| set | `<set_type>:<value>` with set_type in `gene`, `domain`, `cluster`, `hog`, `gene_family`, `inversion`, `satellite_array`; or a parent `feature_id`. | set files |
 | control | C01-C19 (`nkmer control-matrix`). | gate tables |
 | protein / pair (`aamultik`) | sequence ids = FASTA record ids; `pair_id` = given, else `<seq_a>__<seq_b>`; `query_id`, `candidate_id`, `family`. | `pair_*.tsv`, `candidate_rankings.tsv` |
 
 Proposal for the shared WL90 scheme: keep `<level>:<native id>` as the feature id of every tool, with the native id
-unchanged, and give links in the annotation columns `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`, `family`,
+unchanged, and give links in the annotation columns `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`, `gene_family`,
 `inversion`, `satellite_array`. KWeave fills these columns from what it is given; it does not compute them.
 
 ## 3. Coordinates
@@ -70,8 +70,9 @@ refused when its reference sha256 differs from the approved one.
 | metrics table (`nkmer states --metrics`) | TSV of `result_state.target_metrics` / `metrics_from_catalogue` rows | section 5.2 |
 | depth table (optional) | TSV: `sample`, `target`, `depth_estimate` | same unit as the dosage |
 | junction table (optional) | TSV: `sample`, `target`, `junction_n_words`, `junction_share_words_seen`, `junction_dosage` | |
-| pedigree / fish table (optional) | TSV: fish column (`sample`, `fish_id`, `fish ID`, `fish`, `sample_id`), family (`broodstock_family`, `family`, `family_id`), component (`network_component`, `CC`, `cc`, `component`, `pedigree_component`), `population` (`population`, `broodstock_population`, `pop`); optional `father_id`, `mother_id`, `sex` | looked up, never inferred |
-| feature annotation (optional) | TSV: `feature_id` or `feature_level` + `native_id`; `contig`, `start0`, `end`; optional `strand`, `haplotype`, `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`, `family`, `inversion`, `satellite_array` | default: built from the target table |
+| pedigree / fish table (optional) | the BroodLink `exports/covariates.tsv`, read by name: `fish_id`, `family`, `cc`, `population` (0.4.0 input names still accepted: `sample`, `fish ID`, `fish`, `sample_id`; `broodstock_family`, `family_id`; `network_component`, `CC`, `component`, `pedigree_component`; `broodstock_population`, `pop`); optional `father_id`, `mother_id`, `sex`. A fish listed twice with different attributes is refused | looked up, never inferred; path + md5 in the export provenance |
+| feature annotation (optional) | TSV: `feature_id` or `feature_level` + `native_id`; `contig`, `start0`, `end`; optional `strand`, `haplotype`, `gene_id` (with `haplotype`: copy key), `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`, `gene_family` (0.4.0 name `family` accepted), `inversion`, `satellite_array` | default: built from the target table |
+| control gate (optional) | TSV / DataFrame of `gate.gate_table` rows: `target`, `call_gate` (+ `sample`, `control_id`, `gate_state`, `allowed_not_tested_reason`) | read by the export (rule 6 of section 6) |
 | follow-up inputs | Python: `followup_plan(targets, reference, count_in_reference)` before the counting pass; then `tile_counts`, `records`, `control_depth` per fish | the follow-up needs the counting pass; the report never opens a read set by itself |
 
 ### 4.2 `aamultik`
@@ -136,45 +137,113 @@ Written by `nkmer dosage` (folder `export/`), `nkmer states`, `nkmer export`, or
 One row = one fish x one feature, at every level the run measured. Group-level features (family, cluster, locus) are the
 engine's own group-level estimates; the export does not sum copy rows into groups.
 
+Since nkmer 0.4.1 (branch `fix/verify-2026-12-12`, fix round of the verify pass of 12 Dec 2026) every TSV export starts
+with three lines: `#weave-provenance: {json}` (tool, tool_version, assembly, assembly_version + its source, frame,
+coordinates, created, command, parameters, selection + rule, gate rule, inputs with path / bytes / md5; the same form as
+the WeaveSuite contract, read by `contract.read_tsv(with_meta=True)`), `# coordinates: 0-based half-open` and
+`# maturity: <label> <reason>`; then `#` comment lines (gate summary, selection, fish-attribute source), then the header.
+Read them with `pandas.read_csv(..., comment="#")`. The PLINK `.fam` / `.set` and REGENIE files have no comment lines
+(their formats have none): their labels and provenance are in `EXPORT_MANIFEST.json`.
+
 | File | Content |
 |---|---|
 | `dosage_long.tsv` | the complete table; columns below |
 | `dosage_matrix.tsv` | features x fish, value or `NA` |
-| `state_matrix.tsv` | features x fish, the state |
-| `dosage.vcf` | VCF 4.3, one record per feature with coordinates on one contig |
+| `state_matrix.tsv` | features x fish, the contract state |
+| `dosage.vcf` | VCF 4.3, one record per feature with coordinates on one contig; **not written** when no feature has coordinates (the manifest says so in `files_not_written`) |
 | `vcf_not_exported.tsv` | features without a single interval, with the reason (they are in the long table) |
-| `feature_annotation.tsv` | `feature_id`, `feature_level`, `native_id`, `contig`, `start0`, `end`, `strand`, `haplotype`, `n_contigs`, `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`, `family`, `inversion`, `satellite_array`, `unit`, `n_units_reference`, `n_words`, `k`, `estimator`, `value_type`, `panel_version`, `assembly_version`, `source_tool` |
-| `covariates.tsv` | per fish: `fish_id`, `broodstock_family`, `network_component`, `population`, `n_features`, `n_features_with_value`, `control_depth`, `n_<state>` per state, `n_controls`, `sample_checks_caller`, `sample_checks_caller_pass` |
+| `feature_annotation.tsv` | `feature_id`, `feature_level`, `native_id`, `contig`, `start0`, `end`, `strand`, `haplotype`, `n_contigs`, `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`, `gene_family`, `inversion`, `satellite_array`, `unit`, `n_units_reference`, `n_words`, `k`, `estimator`, `value_type`, `panel_version`, `assembly_version`, `source_tool` (+ `gene_id` when the target table has it) |
+| `feature_crosswalk.tsv` (new) | `feature_id`, `tool`, `native_id`, `native_table`, `note` (contract crosswalk columns): the panel copy id of every copy feature, and the native id of every other feature |
+| `covariates.tsv` | per fish: `fish_id`, `family`, `cc`, `population`, `broodstock_family`, `network_component` (alias copies, see below), `n_features`, `n_features_with_value`, `control_depth`, `n_<tool state>` per state, `n_controls`, `sample_checks_caller`, `sample_checks_caller_pass` |
 | `samples.fam` | PLINK `.fam`: family, fish, father, mother (0 unless given), sex, phenotype -9 |
-| `group_summary.tsv` | per feature x group, `group_type` in `all`, `broodstock_family`, `network_component`, `population`: `n_fish`, `n_with_value`, `n_not_found_class`, `n_tested`, shares, dosage mean / median / min / max / sd, `n_<state>` |
-| `fixed_differences.tsv` | per feature x ordered pair of groups: `found_in_a_not_found_in_b` (every tested fish of A has a value, every tested fish of B is in a not-found state, >= `min_fish` tested fish each, default 3); with `--dosage-ranges` also `dosage_ranges_disjoint_a_above_b` |
-| `feature_sets.tsv`, `sets_plink.set`, `sets_regenie.setlist.tsv`, `sets_regenie.anno.tsv`, `sets_regenie.masks.tsv` | feature -> set (gene, domain, cluster, HOG, family, inversion, satellite array, parent) for aggregation tests; ids are the VCF ids |
-| `EXPORT_MANIFEST.json` | counts of rows, values, missing rows, VCF records, states, coordinate statement |
+| `group_summary.tsv` | per feature x group, `group_type` in `all`, `family`, `cc`, `population`: `n_fish`, `n_with_value`, `n_not_found_class` (contract NOT_FOUND), `n_tested`, shares, dosage mean / median / min / max / sd, `n_<tool state>` |
+| `fixed_differences.tsv` | per feature x ordered pair of groups (`group_type` `family` / `cc` / `population`): `found_in_a_not_found_in_b` (every tested fish of A has a value, every tested fish of B is NOT_FOUND, >= `min_fish` tested fish each, default 3); with `--dosage-ranges` also `dosage_ranges_disjoint_a_above_b` |
+| `feature_sets.tsv`, `sets_plink.set`, `sets_regenie.setlist.tsv`, `sets_regenie.anno.tsv`, `sets_regenie.masks.tsv` | feature -> set (`gene`, `domain`, `cluster`, `hog`, `gene_family`, `inversion`, `satellite_array`, `parent`) for aggregation tests; ids are the VCF ids |
+| `EXPORT_MANIFEST.json` | provenance; counts of rows, values, missing rows, VCF records; contract states and tool states; `call_gate` summary (rule, rows per gate state, values withheld, allow-listed NOT_TESTED controls such as C13 with their targets); state maps; maturity and reason per file; `files_not_written`; column aliases |
 
-`dosage_long.tsv` columns: `fish_id`, `feature_id`, `feature_level`, `native_id`, `value`, `value_type`
-(`kmer_dosage_estimate`), `unit`, `estimator`, `state`, `quality` (`PASS`, `FLAGGED`, `MISSING`), `missing_reason`,
-`upper_bound_95`, `estimate_before_state`, `flags`, `control_depth`, `policy`, `source_tool`.
+`dosage_long.tsv` columns (0.4.1): `fish_id`, `feature_id`, `feature_level`, `native_id`, `value`, `value_type`
+(`kmer_dosage_estimate`), `unit`, `estimator` (`<estimator>|policy=<p>|control_set=<c>`, the parts that are given),
+`state` (**contract state**: `VALUE`, `NOT_FOUND`, `LOW_SIGNAL`, `NOT_TESTABLE`, `NOT_ASSESSED`, `NOT_CALLED`),
+`missing_reason`, `tool_state` (the KWeave word: result state or estimate status), `quality` (`PASS`, `MISSING`, or a
+`;`-list of `FLAGGED`, `GATE_FAIL`, `GATE_NOT_RUN`), `call_gate` (`PASS`, `PASS_ALLOWED_NOT_TESTED`, `FAIL`, `NOT_RUN`),
+`upper_bound_95`, `estimate_before_state`, `n_copies_covered`, `n_copies_reference`, `note`, `flags`, `control_depth`,
+`policy`, `control_set`, `source_tool`.
 
 VCF: `REF` = `N`, `ALT` = `<KDOS>`, `ID` = `feature_id`; INFO `END`, `LEVEL`, `UNIT`, `NUNITS`, `NS`, `PARENT` and the
-link columns in upper case; FORMAT `DS:UB:ST:EST:FT` = dosage estimate, one-sided 95 % upper bound (not-found rows),
-state, estimator, `PASS` / flags / reason. Sample columns = fish IDs.
+link columns in upper case; FORMAT `GT:VAL:UB:ST:EST:FT`: `GT` = `./.` (no genotype is called from a dosage), `VAL` =
+dosage estimate, `UB` = one-sided 95 % upper bound (not-found rows), `ST` = KWeave state, `EST` = estimator with policy
+and control set, `FT` = `PASS`, the contract missing state, or the quality of a flagged value. **No `DS`** (CR-ALL-6 /
+CR-87-10: `DS` is for hard calls 0 / 1 / 2 only). Header lines `##kweave_provenance=`, `##kweave_call_gate=`,
+`##kweave_maturity=`. Sample columns = fish IDs.
 
 Rules of the export:
 
 1. A value is a k-mer dosage estimate in assembled-unit equivalents. It is not a copy number and not a diploid
-   alternate-allele dosage (it is not bounded by 2); do not load `DS` as a genotype dosage.
-2. `NOT_FOUND`, `NOT_FOUND_JUNCTION_SUPPORTED`, `LOW_SIGNAL` and `NOT_TESTABLE` rows are **missing with the reason**:
-   `value` = `NA` (VCF `.`), `missing_reason` = the state. They are never 0. The engine's number stays in
-   `estimate_before_state`. `export.check_long` refuses a table that breaks this.
-3. `DOSAGE_ESTIMATED` and `LOW_RELATIVE_TO_COHORT` rows carry a value.
-4. Rows of `sample_copy_estimates.tsv` carry a value when `status` starts with `ESTIMATED` or `DETECTED`; every other
-   status (`NOT_DETECTED`, `UNRESOLVED`, `NOT_COUNTED`, ...) is missing with the status as reason.
-5. Family, component (CC) and population are looked up in the pedigree table; a fish that is not there reads
-   `not in pedigree table`.
-6. `group_summary` and `fixed_differences` are counts over the fish of the table (sample level), with n in every row.
+   alternate-allele dosage (it is not bounded by 2).
+2. Only contract state `VALUE` carries a value. Every other state is **missing with the reason**: `value` = `NA` (VCF
+   `.`), `missing_reason` filled, never 0. The engine's number stays in `estimate_before_state`. `export.check_long`
+   refuses a table that breaks this.
+3. State maps (explicit; a word that is not listed stops the export): result states `DOSAGE_ESTIMATED`,
+   `LOW_RELATIVE_TO_COHORT` -> `VALUE`; `NOT_FOUND`, `NOT_FOUND_JUNCTION_SUPPORTED` -> `NOT_FOUND`; `LOW_SIGNAL`;
+   `NOT_TESTABLE`. Estimate statuses of `sample_copy_estimates.tsv`: `ESTIMATED`, `DETECTED` -> `VALUE`;
+   `NOT_DETECTED` -> `NOT_FOUND`; `ESTIMATED_SUBSET_OF_COPIES`, `UNRESOLVED`, `NO_CORE_MARKER`, `NO_MULTICOPY_MARKER`,
+   `NO_ELIGIBLE_MARKER`, `EXCLUDED_FROM_COPY_MATCHING` -> `NOT_TESTABLE`; `NOT_COUNTED` -> `NOT_ASSESSED`.
+4. A group value that covers fewer copies than the group has (`ESTIMATED_SUBSET_OF_COPIES`; `copy_sum` over some
+   copies; a `copy_sum` row without `n_copies_covered` / `n_members_reference`) is `NOT_TESTABLE` with the covered share
+   in `missing_reason` (e.g. `partial copy sum: 1 of 10 copies covered (share 0.10)`); the number is in
+   `estimate_before_state`, the note in `note`.
+5. One row per fish x feature. Two policies, estimators or control sets for one cell are refused unless the caller names
+   the combination (`selection=dict(policy=..., estimator=..., control_set=...)`, CLI `--policy`, `--estimator`,
+   `--control-set`) or the input marks exactly one combination per cell `export_default = yes`. The rule used is in the
+   provenance (`selection_rule`) and the combination in `estimator`. A fish x feature in both the state rows and the
+   estimate rows: the state row is exported (counted in the manifest).
+6. Control gate (`gate=` / `--gate`, rows of `gate.gate_table`): `call_gate` per row. Rule `withhold_failed`
+   (default): a value of a FAILED gate becomes `NOT_TESTABLE` with reason `call gate FAIL: <controls>`; a value without
+   a gate run keeps its value with quality `GATE_NOT_RUN`. `flag`: every value kept, quality `GATE_FAIL` /
+   `GATE_NOT_RUN`. `withhold_not_pass`: only PASS values kept. Allow-listed NOT_TESTED controls (C13, C19) are printed
+   in the header, the VCF and the manifest (`PASS_ALLOWED_NOT_TESTED`).
+7. Ids: `<level>:<key>`; a copy is `copy:<Hap>:<gene id>` (the HOGweave copy key; from `gene_id` + `haplotype` columns
+   when the target table has them, else from the panel copy id `<family>|<Hap>|<gene id>|<anchor>`, whose anchor is not
+   read); the panel id is in `native_id` and `feature_crosswalk.tsv`. A copy that is not a panel copy (fixture) keeps its
+   native id as key (note in the crosswalk). Two native ids that give one feature id (after cleaning or keying) are
+   refused with both named. No code reads a coordinate out of an id.
+8. Family, cc and population are read by name from the BroodLink covariates table (`fish_id`, `family`, `cc`,
+   `population`; 0.4.0 names accepted on input); a fish that is not there reads `not in pedigree table`; a fish listed
+   twice with different attributes is refused. Source path + md5 in the provenance and the covariates header.
+9. Maturity: each file takes the lowest label of what it holds: the policies of its rows (`MAPQ20_or_more` ->
+   `[EXPERIMENTAL]`, a policy that is not in `maturity.POLICY_MATURITY` -> `[EXPERIMENTAL]`), the input steps (the
+   `dosage` command adds the generic catalogue path, `[EXPERIMENTAL]`), and BroodLink family / CC
+   (`covariates.tsv`, `samples.fam`, `group_summary.tsv`, `fixed_differences.tsv` -> `[METHOD NOT YET CORRECT]` when a
+   pedigree with family or CC is given; a run-time warning is raised).
+10. `group_summary` and `fixed_differences` are counts over the fish of the table (sample level), with n in every row.
+
+**Column aliases (one version).** 0.4.0 -> 0.4.1: `covariates.tsv` `broodstock_family` -> `family`,
+`network_component` -> `cc` (the old columns stay as copies in 0.4.1 and are removed in the next version);
+`group_summary.tsv` / `fixed_differences.tsv` `group_type` values `broodstock_family` / `network_component` -> `family` /
+`cc` (no alias: a value, not a column); `feature_annotation.tsv` and the set files `family` (gene family) ->
+`gene_family` (no alias column, because the bare `family` now means the sib family; an input annotation with `family` is
+read as `gene_family`). `gene_family` holds the panel family label (e.g. `aerolysin_like`) until the panel carries the
+catalogue family id (`GFC139`, CR-87-2, next panel build). `state` changed meaning: 0.4.0 tool word -> 0.4.1 contract
+state; the tool word is in `tool_state`.
 
 What KWeave does not write: PLINK `.bed` / `.bim` (a dosage estimate is not a biallelic genotype; `.fam` and the set
 files are written), variant calls, domain coordinates (it passes a `domain` column through when the annotation has one).
+
+**What exists and what does not (CR-87-4, CR-87-7, CR-87-8; statement, not code):**
+- CR-87-4 ArchWeave targets: the ArchWeave target table has the `nkmer` target schema (`TargetSet.from_tsv`), so
+  `nkmer_cli.py discover --targets <ArchWeave targets.tsv>` builds its catalogue and `nkmer_cli.py dosage --targets
+  <...> --reads|--bam ...` counts it. No ArchWeave target table has been counted yet (no run in this round: no read set,
+  CRAM or count store was opened).
+- CR-87-7 parent estimators: group estimators exist for groups of copies that are columns of the target table
+  (`direct_q`, `assembly_ratio`, `copy_sum`; a subset is NOT_TESTABLE, rule 4). **No estimator is defined for an
+  ArchWeave unit array (from its units and junctions) or for a SatChain array.** Such cells are `NOT_ASSESSED` until one
+  is defined (next version); KWeave does not aggregate unit rows into an array value, and the export never does.
+- CR-87-8 per-copy word states: not emitted by `nkmer` in 0.4.1. `report_table:per_copy` passes the caller's rows
+  through ([EXPERIMENTAL]); the lane WL73 tables stay the only source (next version).
+- Family membership (MRB063): `nkmer.membership.load_family_membership(path, md5, copy_column, family_column)` is the
+  only package entry for copy -> gene-family membership: a registered id-keyed table; a description-keyed table is
+  refused. The cohort pilots `fc07c_cohort_gfc.py`, `fc07c_cohort_report.py`, `wl70_gate_c11_c19.py` still group by
+  description label (method under review; they warn at run time).
 
 ## 7. Working with the other tools
 
@@ -187,7 +256,7 @@ files are written), variant calls, domain coordinates (it passes a `domain` colu
 
 ## 8. Versions and compatibility
 
-`nkmer.__version__` = 0.4.0. `ENGINE_VERSION` (written into count caches and panel manifests) stays
+`nkmer.__version__` = 0.4.1 (branch `fix/verify-2026-12-12`; 0.4.0 on `review-2026-12-08`). `ENGINE_VERSION` (written into count caches and panel manifests) stays
 `nkmer 0.3.0 (F-C07b, 2026-11-30)`: counting and panels are unchanged, so stored counts and panels stay valid.
 Breaks against 0.3.0 are listed in `CHANGES.md` (default outputs of `dosage`; label split of `LOW_SIGNAL`; C11 rule).
 
@@ -217,7 +286,8 @@ Exports:
 | `export:fam` | [TESTED] | known-answer lines; parents only when the pedigree table gives them |
 | `export:group_summary` | [TESTED] | planted families with known counts |
 | `export:fixed_differences` | [EXPERIMENTAL] | found / not-found rows pass planted POS- and NEG- cases, but the min_fish default (3) is a chosen value and the table is a sample-level description, not a population test; the optional dosage-range rows are met by sampling in small groups |
-| `export:vcf` | [EXPERIMENTAL] | content checked field by field in a planted test; the file has not been read by an independent parser (bcftools, PLINK) and <KDOS> with an unbounded DS is not a standard record |
+| `export:vcf` | [EXPERIMENTAL] | content checked field by field in a planted test; the file has not been read by an independent parser (bcftools, PLINK); the dosage is in FORMAT VAL (GT ./.), not in DS, and <KDOS> is not a standard allele |
+| `export:crosswalk` | [TESTED] | feature id -> native id of every feature; collisions refused (planted tests, tests/test_export_fix_2026_12_12.py) |
 | `export:vcf_not_exported` | [TESTED] | planted feature without coordinates is listed with the reason |
 | `export:feature_sets` | [TESTED] | long set table from the annotation links; planted test |
 | `export:plink_set` | [EXPERIMENTAL] | format written as documented; not yet read by PLINK / GCTA |

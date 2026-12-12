@@ -41,5 +41,7 @@ from . import gate_controls, result_state, followup, report, export, maturity
 from .result_state import STATES as RESULT_STATES, Params as ResultStateParams, target_metrics, assign_states, class_notes, metrics_from_catalogue
 from .report import result_report, write_report, read_pedigree
 from .export import export_all
+# branch fix/verify-2026-12-12 (nkmer 0.4.1): export fix round of the verify pass of 12 Dec 2026; family membership loader (MRB063)
+from . import membership
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"

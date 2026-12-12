@@ -117,21 +117,41 @@ criterion by sampling.
 
 ```text
 python -B nkmer_cli.py export --states out/RESULT_STATE_per_fish_x_target.tsv [--estimates out/sample_copy_estimates.tsv] \
-        [--annotation features.tsv] [--pedigree fish_table.tsv] [--reference ref.fa] [--min-fish 3] [--dosage-ranges] [--out out/export]
+        [--annotation features.tsv] [--pedigree <BroodLink exports/covariates.tsv>] [--reference ref.fa] [--min-fish 3] [--dosage-ranges] \
+        [--gate gate_table.tsv] [--gate-rule withhold_failed|flag|withhold_not_pass] \
+        [--policy P] [--estimator E] [--control-set C] [--assembly-version v1.0.2] [--out out/export]
 ```
+
+`states` and `dosage` take the same `--gate`, `--gate-rule`, `--policy`, `--estimator`, `--control-set`,
+`--assembly-version` (default: `assembly_version` of `nkmer_paths.json`, printed with its source).
+
+- A table with several policies / estimators / control sets per fish x feature (the cohort table) is refused until you
+  name one combination (`--policy`, `--estimator`, `--control-set`) or mark one per cell with a column
+  `export_default = yes`. Input order never decides (0.4.1).
+- Without `--gate` every value is exported with quality `GATE_NOT_RUN`; with it, a value of a failed gate is withheld
+  (`NOT_TESTABLE`, default) or flagged (`--gate-rule flag`).
+- Every TSV starts with `#weave-provenance`, `# coordinates` and `# maturity` lines: read with `comment="#"`.
+- No VCF is written when no feature has coordinates (`EXPORT_MANIFEST.json` -> `files_not_written`).
 
 | Use | File |
 |---|---|
-| quantitative predictor per fish (any tool that reads a table) | `dosage_matrix.tsv` or `dosage_long.tsv` (`value`; `NA` = missing, see `missing_reason`) |
-| presence class per fish | `state_matrix.tsv` |
-| carry the features beside variants | `dosage.vcf` (`FORMAT/DS`, `UB`, `ST`, `EST`, `FT`) |
-| covariates | `covariates.tsv` (family, CC, population, control depth, QC counts) |
+| quantitative predictor per fish (any tool that reads a table) | `dosage_matrix.tsv` or `dosage_long.tsv` (`value`; `NA` = missing, see `state` + `missing_reason`) |
+| presence class per fish | `state_matrix.tsv` (contract state) |
+| carry the features beside variants | `dosage.vcf` (`FORMAT GT:VAL:UB:ST:EST:FT`; the dosage is in `VAL`, there is no `DS`) |
+| covariates | `covariates.tsv` (`family`, `cc`, `population`, control depth, QC counts) |
 | family structure | `samples.fam` |
-| aggregation tests by gene, domain, cluster, HOG, family, inversion | `sets_plink.set`, `sets_regenie.*`, `feature_sets.tsv` |
+| aggregation tests by gene, domain, cluster, HOG, gene family, inversion | `sets_plink.set`, `sets_regenie.*`, `feature_sets.tsv` |
 | per family / CC / population | `group_summary.tsv`, `fixed_differences.tsv` |
+| copy feature -> panel copy id | `feature_crosswalk.tsv` |
 
-Do not: read `DS` as a genotype dosage between 0 and 2; replace `NA` by 0; treat `fixed_differences.tsv` as a
-population statement (it is "no tested fish of this table contradicts it", with n per group in the row).
+Do not: read `VAL` as a genotype dosage between 0 and 2; replace `NA` by 0; treat `fixed_differences.tsv` as a
+population statement (it is "no tested fish of this table contradicts it", with n per group in the row); use a value
+whose `quality` is not `PASS` without saying so.
+
+ArchWeave targets (CR-87-4): the ArchWeave target table has the `nkmer` target schema, so `nkmer_cli.py discover
+--targets <ArchWeave targets.tsv>` and `nkmer_cli.py dosage --targets <ArchWeave targets.tsv> --reads|--bam ...` count
+it. Not run yet. There is no estimator for a unit array from its units and junctions (CR-87-7): array cells are
+NOT_ASSESSED until one is defined.
 
 ## 7. Gate controls C11-C19 from stored counts
 
