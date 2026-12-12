@@ -10,11 +10,13 @@ A label says how far the METHOD is validated; it says nothing about the gate sta
 """
 from __future__ import annotations
 
+import re
 import sys
 import warnings
 
 TESTED, EXPERIMENTAL, NOT_CORRECT = "[TESTED]", "[EXPERIMENTAL]", "[METHOD NOT YET CORRECT]"
 LABELS = (TESTED, EXPERIMENTAL, NOT_CORRECT)
+RANK = {NOT_CORRECT: 0, EXPERIMENTAL: 1, TESTED: 2}       # lower = less mature; a file takes the lowest label it holds
 
 
 class MethodNotYetCorrectWarning(UserWarning):
@@ -48,6 +50,9 @@ MATURITY = {
     "step:gate_controls_C11_C18": ("step", TESTED, "planted POS- and must-fail NEG- case per control (tests/test_wl70_c11_c19.py); C14 spike sensitivity stated in the row"),
     "step:gate_C15_C17_single_family": ("step", EXPERIMENTAL, "with a single-family catalogue these measure coverage only, not specificity; no pass rule (open question WL70-Q7)"),
     "step:gate_C19_long_read_pass": ("step", EXPERIMENTAL, "designed with a checkpointed counter and planted resume tests; the read pass itself has not been run"),
+    "step:pedigree_family_cc_broodlink": ("step", NOT_CORRECT, "family / CC / parent columns come from BroodLink relatedness-based family inference, which the author "
+                                          "labelled [METHOD NOT YET CORRECT] (8 Dec 2026); every file that carries or groups by them takes this label"),
+    "step:dosage_policy_not_in_maturity_map": ("step", EXPERIMENTAL, "a policy name that is not in nkmer/maturity.py POLICY_MATURITY: how far it is validated is not stated"),
     # ---- exports
     "export:long": ("export", TESTED, "planted states: values, missing-with-reason, never 0 (tests/test_export.py)"),
     "export:matrix": ("export", TESTED, "pivot of the long table; planted test"),
@@ -58,8 +63,9 @@ MATURITY = {
     "export:group_summary": ("export", TESTED, "planted families with known counts"),
     "export:fixed_differences": ("export", EXPERIMENTAL, "found / not-found rows pass planted POS- and NEG- cases, but the min_fish default (3) is a chosen value and the "
                                  "table is a sample-level description, not a population test; the optional dosage-range rows are met by sampling in small groups"),
-    "export:vcf": ("export", EXPERIMENTAL, "content checked field by field in a planted test; the file has not been read by an independent parser (bcftools, PLINK) "
-                   "and <KDOS> with an unbounded DS is not a standard record"),
+    "export:vcf": ("export", EXPERIMENTAL, "content checked field by field in a planted test; the file has not been read by an independent parser (bcftools, PLINK); "
+                   "the dosage is in FORMAT VAL (GT ./.), not in DS, and <KDOS> is not a standard allele"),
+    "export:crosswalk": ("export", TESTED, "feature id -> native id of every feature; collisions refused (planted tests, tests/test_export_fix_2026_12_12.py)"),
     "export:vcf_not_exported": ("export", TESTED, "planted feature without coordinates is listed with the reason"),
     "export:feature_sets": ("export", TESTED, "long set table from the annotation links; planted test"),
     "export:plink_set": ("export", EXPERIMENTAL, "format written as documented; not yet read by PLINK / GCTA"),
@@ -114,6 +120,40 @@ def label(key):
 
 def reason(key):
     return MATURITY[key][2]
+
+
+def lowest(labels):
+    """The lowest of maturity labels ([METHOD NOT YET CORRECT] < [EXPERIMENTAL] < [TESTED]); [TESTED] for none."""
+    labels = [x for x in labels if x]
+    return min(labels, key=RANK.__getitem__) if labels else TESTED
+
+
+# Policies of a dosage row -> the step key whose label the row carries (None = no label below the export's own).
+# A policy name that is not listed here and is not a read-policy key of readers.ReadPolicy.key() takes
+# step:dosage_policy_not_in_maturity_map ([EXPERIMENTAL]): an unknown policy is never read as validated.
+POLICY_MATURITY = {"MAPQ0_included": None, "MAPQ20_or_more": "step:dosage_mapq20_policies"}
+_READ_POLICY_KEY = re.compile(r"^minQ=\d+\|drop=0x[0-9a-f]+\|dup=(keep|drop)\|pair=(both|first_only)(\|require=0x[0-9a-f]+)?$")
+
+
+def policy_key(policy):
+    """Maturity key of a policy name (None when the policy adds no lower label)."""
+    p = "" if policy is None else str(policy)
+    if p in ("", "nan"):
+        return None
+    if p in POLICY_MATURITY:
+        return POLICY_MATURITY[p]
+    if _READ_POLICY_KEY.match(p):
+        return None                 # read policy of the counting step (step:count_reads, C10 side by side)
+    return "step:dosage_policy_not_in_maturity_map"
+
+
+def file_label(base_key, content_keys=()):
+    """(label, reason) of one file: the lowest of its own label (base_key) and the labels of what it holds
+    (content_keys: step keys of the inputs, policies, pedigree). The reason names every key below [TESTED]."""
+    keys = [base_key] + [k for k in dict.fromkeys(content_keys) if k]
+    lab = lowest([label(k) for k in keys])
+    why = "; ".join(f"{k} {label(k)}: {reason(k)}" for k in keys if label(k) != TESTED)
+    return lab, why
 
 
 def table():

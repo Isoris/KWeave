@@ -40,12 +40,16 @@ def test_export_manifest_report_parameters_and_vcf_carry_the_labels(tmp_path):
     out = RP.result_report(M)
     assert out["parameters"]["maturity"]["intervals"] == MT.EXPERIMENTAL and out["parameters"]["maturity"]["states"] == MT.TESTED
     assert out["parameters"]["maturity_steps"]["step:followup_chance_check"] == MT.EXPERIMENTAL
-    paths = EX.export_all(str(tmp_path), states=out["states"])
+    tg = sorted(out["states"].target.unique())
+    ann = pd.DataFrame(dict(feature_level="word_set", native_id=tg, contig="chr1", start0=[1000 * i for i in range(len(tg))],
+                            end=[1000 * i + 500 for i in range(len(tg))]))          # coordinates: since 0.4.1 no VCF is written without them
+    paths = EX.export_all(str(tmp_path), states=out["states"], annotation=ann)
     man = json.load(open(paths["manifest"]))
     assert set(man["maturity"]) == set(paths) and set(man["maturity"].values()) <= set(MT.LABELS)
     assert man["maturity"]["long"] == MT.TESTED and man["maturity"]["vcf"] == MT.EXPERIMENTAL
     assert set(man["maturity_reason"]) == {k for k, v in man["maturity"].items() if v != MT.TESTED}
     assert any(l.startswith("##kweave_maturity=[EXPERIMENTAL]") for l in open(paths["vcf"], encoding="utf-8"))
+    assert open(paths["long"], encoding="utf-8").readlines()[2].startswith("# maturity: [TESTED]")
 
 
 def test_method_not_yet_correct_raises_a_run_time_warning_and_tested_does_not(capsys):

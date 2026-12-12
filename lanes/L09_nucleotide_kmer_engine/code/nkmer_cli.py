@@ -150,6 +150,34 @@ def cmd_dosage(args):
     print(f"wrote {args.out}")
 
 
+def _assembly(args):
+    """(assembly, assembly_version, frame, source) of the exports: --assembly-version, else NKMER_ASSEMBLY_VERSION, else
+    nkmer_paths.json (the version of its default reference). Printed with its source (D6 of the verify pass)."""
+    p = _paths()
+    if getattr(args, "assembly_version", None):
+        v, src = args.assembly_version, "argument --assembly-version"
+    elif os.environ.get("NKMER_ASSEMBLY_VERSION"):
+        v, src = os.environ["NKMER_ASSEMBLY_VERSION"], "environment NKMER_ASSEMBLY_VERSION"
+    elif p.get("assembly_version"):
+        v, src = p["assembly_version"], "nkmer_paths.json (version of the default reference)"
+    else:
+        v, src = "", "not given"
+    print(f"[resolve] assembly_version = {v or 'NOT GIVEN'}  ({src})")
+    return p.get("assembly", "fClaHyb"), v, p.get("frame", ""), src
+
+
+def _export_kw(args):
+    """Selection, gate and provenance arguments shared by `dosage`, `states` and `export`."""
+    sel = {k_: getattr(args, k_) for k_ in ("policy", "estimator", "control_set") if getattr(args, k_, None)}
+    asm, ver, frame, src = _assembly(args)
+    inputs = [(role, getattr(args, a)) for role, a in (("metrics", "metrics"), ("state rows", "states"), ("estimate rows", "estimates"),
+                                                       ("annotation", "annotation"), ("pedigree / fish covariates", "pedigree"),
+                                                       ("control gate", "gate")) if getattr(args, a, None)]
+    return dict(selection=sel or None, gate=getattr(args, "gate", None), gate_rule=getattr(args, "gate_rule", None) or "withhold_failed",
+                assembly=asm, assembly_version=ver, frame=frame, assembly_version_source=src, inputs=inputs,
+                command="nkmer_cli.py " + " ".join(sys.argv[1:]))
+
+
 def _states_and_exports(metrics, args, estimates=None, cat=None):
     """Default step after the dosage rows: result states, class notes, CC-aware report, follow-up bookkeeping, exports."""
     from nkmer import report as RP, export as EX
@@ -164,11 +192,17 @@ def _states_and_exports(metrics, args, estimates=None, cat=None):
     if ann is None and cat is not None:
         ann = EX.annotation_from_targets(cat.targets, cat.levels)
     fai = core.read_fai(args.reference) if getattr(args, "reference", None) else None
+    kw = _export_kw(args)
+    if cat is not None:
+        kw["inputs"] = kw["inputs"] + [("target table", args.targets)]
     ex = EX.export_all(os.path.join(args.out, "export"), states=out["states"], estimates=None, annotation=ann,
                        pedigree=getattr(args, "pedigree", None), k=getattr(cat, "k", None) or Settings().k,
                        panel_version=getattr(cat, "panel_version", ""), contig_lengths={c: v[0] for c, v in fai.items()} if fai else None,
-                       version=nkmer.__version__)
+                       version=nkmer.__version__,
+                       input_maturity=["step:result_state_generic_catalogue_path"] if cat is not None else [], **kw)
     print(f"wrote result states to {args.out} and exports to {os.path.dirname(ex['long'])}")
+    if "vcf" not in ex:
+        print("no VCF written: no feature has coordinates on one contig (see vcf_not_exported.tsv and EXPORT_MANIFEST.json)")
     return out, ex
 
 
@@ -189,9 +223,11 @@ def cmd_export(args):
     fai = core.read_fai(args.reference) if args.reference else None
     ex = EX.export_all(args.out, states=read(args.states), estimates=read(args.estimates), annotation=read(args.annotation),
                        pedigree=args.pedigree, k=args.k or Settings().k, contig_lengths={c: v[0] for c, v in fai.items()} if fai else None,
-                       min_fish=args.min_fish, version=nkmer.__version__, dosage_ranges=args.dosage_ranges)
+                       min_fish=args.min_fish, version=nkmer.__version__, dosage_ranges=args.dosage_ranges, **_export_kw(args))
     for k_, v in ex.items():
         print(f"{k_}\t{v}")
+    if "vcf" not in ex:
+        print("no VCF written: no feature has coordinates on one contig (see vcf_not_exported.tsv and EXPORT_MANIFEST.json)")
 
 
 def cmd_maturity(args):
@@ -348,6 +384,17 @@ def cmd_rebuild(args):
         print(comp["counts"].to_string(index=False))
 
 
+def _export_args(p):
+    """Selection, gate and assembly arguments of every command that writes exports."""
+    p.add_argument("--policy", help="export only this policy when a fish x feature has several rows (D1 / CR-87-5)")
+    p.add_argument("--estimator", help="export only this estimator when a fish x feature has several rows")
+    p.add_argument("--control-set", dest="control_set", help="export only this control set when a fish x feature has several rows")
+    p.add_argument("--gate", help="gate table (.tsv, gate.gate_table rows: sample, target, control_id, gate_state, call_gate, ...)")
+    p.add_argument("--gate-rule", dest="gate_rule", default="withhold_failed", choices=["withhold_failed", "flag", "withhold_not_pass"],
+                   help="what a value of a failed / not-run gate becomes (default withhold_failed)")
+    p.add_argument("--assembly-version", dest="assembly_version", help="assembly version of the coordinates (default: nkmer_paths.json)")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
@@ -379,7 +426,9 @@ def main(argv=None):
             p.add_argument("--annotation", help="feature annotation (.tsv) for the exports; default: built from the target table")
             p.add_argument("--depth", help="optional table sample, target, depth_estimate (same unit as the dosage)")
             p.add_argument("--junction", help="optional table of junction rows (sample, target, junction_n_words, ...)")
+            _export_args(p)
     p = sub.add_parser("states", help="result states, class notes, CC-aware report and exports from a metrics table (no reads)")
+    _export_args(p)
     p.add_argument("--metrics")
     p.add_argument("--depth")
     p.add_argument("--junction")
@@ -391,6 +440,7 @@ def main(argv=None):
     p.add_argument("--out", help="write the table as TSV")
     p.add_argument("--markdown", action="store_true")
     p = sub.add_parser("export", help="GWAS / QTL exports from state rows and / or estimate rows")
+    _export_args(p)
     p.add_argument("--states")
     p.add_argument("--estimates")
     p.add_argument("--annotation")
