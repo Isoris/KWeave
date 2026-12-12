@@ -632,10 +632,16 @@ class TestCliAndSettings(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="nkmer_cli_")
         try:
             fq = fixture.write_reads_fastq(fx, "POS-spike", os.path.join(d, "POS-spike.fastq.gz"))
-            rc = nkmer_cli.main(["dosage", "--targets", fx.targets_tsv, "--targets-fasta", fx.targets_fasta,
-                                 "--reference", fx.reference, "--exclude-fasta", fx.exclude_fasta,
-                                 "--exclude-bed", fx.exclude_bed, "--cache-dir", os.path.join(d, "cache"),
-                                 "--out", os.path.join(d, "out"), "--reads", f"POS-spike={fq}"])
+            base = ["dosage", "--targets", fx.targets_tsv, "--targets-fasta", fx.targets_fasta,
+                    "--reference", fx.reference, "--exclude-fasta", fx.exclude_fasta,
+                    "--exclude-bed", fx.exclude_bed, "--cache-dir", os.path.join(d, "cache"),
+                    "--out", os.path.join(d, "out"), "--reads", f"POS-spike={fq}"]
+            # N8 (re-verify 12 Dec 2026): another reference without --assembly-version is refused before counting
+            with self.assertRaises(SystemExit) as cm:
+                nkmer_cli.main(base)
+            self.assertIn("--assembly-version", str(cm.exception))
+            self.assertFalse(os.path.exists(os.path.join(d, "out", "marker_counts.tsv")))
+            rc = nkmer_cli.main(base + ["--assembly-version", "fixture"])
             self.assertEqual(rc, 0)
             for f in ("marker_candidates.tsv", "marker_copy_incidence.tsv", "marker_occurrences.tsv", "resolvability.tsv",
                       "separation.tsv", "target_resolution.tsv", "exclusion_impact.tsv", "marker_panel.tsv",

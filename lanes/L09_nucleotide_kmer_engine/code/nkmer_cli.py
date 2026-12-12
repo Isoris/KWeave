@@ -125,6 +125,7 @@ def cmd_dosage(args):
     args = _resolve(args)
     if not args.reads and not args.bam:
         sys.exit("dosage needs --reads sample=file[,file] (FASTA / FASTQ, .gz accepted) or --bam sample=file")
+    _assembly(args)      # N8: a reference without its --assembly-version is refused before any counting, not after
     cat, S = _catalogue(args)
     cat.write(args.out)
     kmers = cat.markers.kmer_int.to_numpy()
