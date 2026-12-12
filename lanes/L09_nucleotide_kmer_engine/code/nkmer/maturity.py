@@ -60,6 +60,11 @@ MATURITY = {
                                      "membership table is registered and given through membership.load_family_membership"),
     "step:group_files_without_gate": ("step", EXPERIMENTAL, "no control gate table was given: group_summary / fixed_differences count values whose "
                                       "gate was not run (re-verify N7, 12 Dec 2026)"),
+    "step:gate_unbound": ("step", EXPERIMENTAL, "the control gate table has no binding column (assembly_version / panel / run): it is not "
+                                                "tied to this run, so its PASS is PASS_UNBOUND (confirmation pass N22, 12 Dec 2026)"),
+    "step:gene_family_membership_partial": ("step", NOT_CORRECT, "the registered family membership covers fewer copy features than the "
+                                                                 "stated minimum share: gene_family is missing for the other copies "
+                                                                 "(counts in the header and the manifest; confirmation pass N20, 12 Dec 2026)"),
     # ---- exports
     "export:long": ("export", TESTED, "planted states: values, missing-with-reason, never 0 (tests/test_export.py)"),
     "export:matrix": ("export", TESTED, "pivot of the long table; planted test"),

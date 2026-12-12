@@ -1,4 +1,4 @@
-"""Exports for GWAS / QTL / breeding analyses (nkmer 0.4.2, branch fix/verify-2026-12-12; author requirement of 8 Dec 2026;
+"""Exports for GWAS / QTL / breeding analyses (nkmer 0.4.3, branch fix/verify-2026-12-12; author requirement of 8 Dec 2026;
 fix round of the verify pass of 12 Dec 2026, defects D1-D12, and fix round 2 after the re-verify, N1-N17).
 
 Every dosage row of a run (fish x feature, at every level the run produced: word set, copy, locus, subfamily, family,
@@ -101,13 +101,43 @@ def is_no_group(x):
     return x is None or (isinstance(x, float) and np.isnan(x)) or str(x).strip() in NO_GROUP_WORDS or str(x) == NOT_IN_PEDIGREE
 
 
+FISH_ID_BAD_CHARS = ";,="
+
+
+def _bad_fish_char(x):
+    """The first character of a fish id that is not allowed (white space anywhere, ';', ',', '=', non-printable or
+    non-ASCII), or None (N19)."""
+    for ch in x:
+        if ch.isspace() or ch in FISH_ID_BAD_CHARS or not (33 <= ord(ch) <= 126):
+            return ch
+    return None
+
+
 def check_fish_ids(ids, what="fish ids"):
-    """Refuse empty fish ids and ids with leading / trailing white space (never stripped silently, never two fish; N15)."""
+    """Refuse empty fish ids and ids that are not printable ASCII without white space and without ';', ',', '=' (N15,
+    N19): such an id would be rewritten in the VCF / .fam and could merge two fish. Ids are never rewritten."""
     s = pd.Series(list(ids), dtype=object).astype(str)
-    bad = s[(s != s.str.strip()) | (s.str.strip() == "")]
-    if len(bad):
-        raise ValueError(f"{what}: {bad.nunique()} fish id(s) are empty or have leading / trailing white space "
-                         f"(e.g. {bad.iloc[0]!r}); fix the input table: ids are never stripped or merged by the export")
+    if (s == "").any():
+        raise ValueError(f"{what}: {(s == '').sum()} fish id(s) are empty; fix the input table")
+    for x in pd.unique(s):
+        ch = _bad_fish_char(x)
+        if ch is not None:
+            kind = ("white space" if ch.isspace() else f"the character {ch!r}" if ch in FISH_ID_BAD_CHARS
+                    else f"the non-printable / non-ASCII character {ch!r} (U+{ord(ch):04X})")
+            pos = "leading / trailing white space" if ch.isspace() and x != x.strip() else kind
+            raise ValueError(f"{what}: fish id {x!r} has {pos}; fish ids must be printable ASCII without white space and without "
+                             f"{' '.join(FISH_ID_BAD_CHARS)} (VCF / PLINK ids); fix the input table: ids are never stripped, rewritten or merged by the export")
+    return ids
+
+
+def check_written_fish_ids(ids, what):
+    """Two fish ids that give one id in a written file (VCF sample column, .fam) are refused (N19)."""
+    seen = {}
+    for x in ids:
+        c = clean_id(x)
+        if c in seen and seen[c] != x:
+            raise ValueError(f"{what}: fish ids {seen[c]!r} and {x!r} give one id {c!r}: refused (ids are never merged)")
+        seen[c] = x
     return ids
 
 
@@ -187,6 +217,36 @@ def level_of(fid):
     return str(fid).split(":", 1)[0]
 
 
+def check_copy_key_coordinates(ann: pd.DataFrame, contig_lengths: dict = None, what="feature annotation"):
+    """N24: the ':<contig>:<start0>' suffix of a copy key must equal the contig and start0 of that copy in the annotation,
+    and lie within contig_lengths when they are given. A suffix of a copy without coordinates cannot be checked and is
+    refused too. Returns ann."""
+    if ann is None or not len(ann) or "feature_id" not in ann:
+        return ann
+    for r in ann.itertuples(index=False):
+        fid = str(r.feature_id)
+        if not fid.startswith("copy:"):
+            continue
+        m = COPY_KEY_RE.match(fid[len("copy:"):])
+        if not m or not m.group("contig"):
+            continue
+        k_contig, k_start = m.group("contig"), int(m.group("start0"))
+        contig = _blank(getattr(r, "contig", ""))
+        start0 = getattr(r, "start0", np.nan)
+        if not contig or start0 is None or (isinstance(start0, float) and np.isnan(start0)):
+            raise ValueError(f"{what}: copy key {fid} has the suffix {k_contig}:{k_start} but the copy has no contig / start0 in the "
+                             "annotation to check it against; give the copy's coordinates or drop the suffix; the export stops")
+        if (contig, int(start0)) != (k_contig, k_start):
+            raise ValueError(f"{what}: copy key {fid} names {k_contig}:{k_start} but the copy lies at {contig}:{int(start0)} in the annotation; "
+                             "the suffix must be the copy's own contig and start0; the export stops")
+        if contig_lengths:
+            if k_contig not in contig_lengths:
+                raise ValueError(f"{what}: copy key {fid}: contig {k_contig} is not in the contig lengths of the reference; the export stops")
+            if not 0 <= k_start < int(contig_lengths[k_contig]):
+                raise ValueError(f"{what}: copy key {fid}: start0 {k_start} is outside {k_contig} (length {int(contig_lengths[k_contig])}); the export stops")
+    return ann
+
+
 def check_ids(table, what="long table"):
     """Refuse two different (level, native id) that give one feature_id (after cleaning or copy keying; D4)."""
     t = table[["feature_id", "native_id"]].astype(str).drop_duplicates()
@@ -223,17 +283,22 @@ def _fids(levels, natives, copy_map=None):
 LOW_REL_TOOL_STATE = "LOW_RELATIVE_TO_COHORT"
 
 
-def _quality(long):
+PASS_UNBOUND = "PASS_UNBOUND"
+
+
+def _quality(long, gate_unbound=False):
     """quality: MISSING for a missing row; else PASS, or the ';'-joined FLAGGED (QC flags, or tool state
     LOW_RELATIVE_TO_COHORT: a measured value, flagged; N13), GATE_FAIL, GATE_FAIL_MEMBER (a member of the feature failed
-    its gate) and GATE_NOT_RUN."""
+    its gate), GATE_NOT_RUN, and PASS_UNBOUND (a PASS of a gate table that is not bound to this run: no assembly_version /
+    panel / run column; N22) in place of PASS."""
     q = []
     for st, ts, fl, g in zip(long["state"], long["tool_state"].astype(str), long["flags"].fillna("").astype(str), long["call_gate"]):
         if st != VALUE:
             q.append("MISSING")
             continue
         parts = ((["FLAGGED"] if fl or ts == LOW_REL_TOOL_STATE else [])
-                 + (["GATE_FAIL"] if g == "FAIL" else ["GATE_FAIL_MEMBER"] if g == "FAIL_MEMBER" else ["GATE_NOT_RUN"] if g == "NOT_RUN" else []))
+                 + (["GATE_FAIL"] if g == "FAIL" else ["GATE_FAIL_MEMBER"] if g == "FAIL_MEMBER" else ["GATE_NOT_RUN"] if g == "NOT_RUN" else [])
+                 + ([PASS_UNBOUND] if gate_unbound and g in ("PASS", "PASS_ALLOWED_NOT_TESTED") else []))
         q.append(";".join(parts) or "PASS")
     long["quality"] = q
     return long
@@ -258,6 +323,7 @@ FT_WORDS = {"PASS": "value without a flag and with a PASS gate",
             "GATE_FAIL": "value whose control gate FAILED (kept under gate rule flag)",
             "GATE_FAIL_MEMBER": "value of a feature with a member whose control gate FAILED (kept under gate rule flag)",
             "GATE_NOT_RUN": "value without a control gate run",
+            PASS_UNBOUND: "value whose control gate PASSED in a gate table not bound to this run (no assembly_version / panel / run column)",
             "NOT_FOUND": "contract state NOT_FOUND (no value)", "LOW_SIGNAL": "contract state LOW_SIGNAL (no value)",
             "NOT_TESTABLE": "contract state NOT_TESTABLE (no value)", "NOT_ASSESSED": "contract state NOT_ASSESSED (no value)",
             "NOT_CALLED": "contract state NOT_CALLED (no value)"}
@@ -301,6 +367,35 @@ def long_from_states(states: pd.DataFrame, level="word_set", estimator=None, sta
     return out
 
 
+def _coverage_column(e, col):
+    """A coverage column as floats (N23). A cell that is NA (a missing value: NaN / None, as the engine writes it) stays
+    NA (= not given). A cell that holds text - an empty string, white space, or a non-number such as 'abc' - is refused,
+    naming the column and the row: an empty string is not NA, and text is not a count."""
+    if col not in e:
+        return pd.Series(np.nan, index=e.index, dtype=float)
+    out = []
+    for i, v in enumerate(e[col]):
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            out.append(np.nan)
+            continue
+        if isinstance(v, str):
+            s = v.strip()
+            try:
+                if not s:
+                    raise ValueError
+                out.append(float(s))
+            except ValueError:
+                raise ValueError(f"estimate rows: column {col} row {i} ({e['sample'].iloc[i]} x {e['level'].iloc[i]}:{e['group'].iloc[i]}) holds "
+                                 + ("an empty string" if not s else f"{v!r}, not a number")
+                                 + ": give the count, or NA when it is not known; the export stops") from None
+            continue
+        try:
+            out.append(float(v))
+        except (TypeError, ValueError):
+            raise ValueError(f"estimate rows: column {col} row {i} holds {v!r}, not a number; the export stops") from None
+    return pd.Series(out, index=e.index, dtype=float)
+
+
 def long_from_estimates(estimates: pd.DataFrame, copy_map=None):
     """sample_copy_estimates rows of dosage.estimate_dosage (sample, level, group, estimator, estimate, status, qc_flags,
     n_copies_covered, n_members_reference, note) -> the long table. The status goes to tool_state and through
@@ -317,9 +412,18 @@ def long_from_estimates(estimates: pd.DataFrame, copy_map=None):
     cs = ts.map(ESTIMATE_STATUS_MAP).copy()
     reason = ts.copy()
     estv = e.estimate.astype(float)
-    ncov = _series(e, "n_copies_covered", np.nan).astype(float)
-    nref = _series(e, "n_members_reference", np.nan).astype(float)
+    ncov = _coverage_column(e, "n_copies_covered")
+    nref = _coverage_column(e, "n_members_reference")
     estimator = e.estimator.astype(str).str.strip()                          # 'copy_sum ' is copy_sum (N3)
+    where = lambda m: f"first: row {int(np.flatnonzero(m)[0])}, {e['sample'][m].iloc[0]} x {e['level'][m].iloc[0]}:{e['group'][m].iloc[0]}"
+    neg = (np.isfinite(ncov) & (ncov < 0)) | (np.isfinite(nref) & (nref < 0))
+    if neg.any():
+        raise ValueError(f"estimate rows: {int(neg.sum())} row(s) have a negative n_copies_covered / n_members_reference ({where(neg)}): the export stops")
+    zero = np.isfinite(nref) & (nref == 0)
+    if zero.any():
+        # N23: a group with 0 reference copies has no share to cover: the value of such a row means nothing, for every estimator
+        raise ValueError(f"estimate rows: {int(zero.sum())} row(s) have n_members_reference 0 ({where(zero)}, estimator {estimator[zero].iloc[0]}): "
+                         "a group without reference copies cannot carry a group value; the coverage columns are wrong; the export stops")
     over = np.isfinite(ncov) & np.isfinite(nref) & (ncov > nref)
     if over.any():
         r = e[over].iloc[0]
@@ -334,7 +438,8 @@ def long_from_estimates(estimates: pd.DataFrame, copy_map=None):
             # any estimator: a value or a not-found over some copies of the group is not the group's (N3)
             partial_kind = "partial copy sum" if estimator[i] == "copy_sum" else f"{estimator[i]} over some copies"
         elif estimator[i] == "copy_sum" and cs[i] == VALUE and not both:
-            cs[i], reason[i] = "NOT_TESTABLE", ("copy_sum row without n_copies_covered / n_members_reference: the share of the group "
+            miss = [c for c, v in (("n_copies_covered", ncov[i]), ("n_members_reference", nref[i])) if not np.isfinite(v)]
+            cs[i], reason[i] = "NOT_TESTABLE", (f"copy_sum row with {' and '.join(miss)} not given (NA): the share of the group "
                                                 f"it covers is unknown, so it is not the value of the group (tool status {ts[i]})")
             continue
         if partial_kind:
@@ -586,7 +691,15 @@ def ancestors(long: pd.DataFrame, annotation: pd.DataFrame = None):
     return out
 
 
-def apply_gate(long: pd.DataFrame, gate=None, rule=DEFAULT_GATE_RULE, binding=None, annotation=None):
+GATE_UNBOUND_WHY = "no assembly_version / panel / run columns"
+
+
+def gate_is_bound(bind_report):
+    """True when at least one binding column of the gate table was compared and equal to the run (N22)."""
+    return any(str(v).startswith("equal") for v in (bind_report or {}).values())
+
+
+def apply_gate(long: pd.DataFrame, gate=None, rule=DEFAULT_GATE_RULE, binding=None, annotation=None, require_bound=False):
     """Set call_gate per row from the gate (matched on fish x native id or feature id; a gate row with sample '' holds for
     every fish; when a fish row and an all-fish row hold for one cell the LOWEST wins unless the fish row declares
     precedence fish_specific_over_all), carry a member's FAIL to every parent feature of that fish (call_gate
@@ -595,6 +708,11 @@ def apply_gate(long: pd.DataFrame, gate=None, rule=DEFAULT_GATE_RULE, binding=No
         raise ValueError(f"gate rule {rule!r}: one of {sorted(GATE_RULES)}")
     L = long.copy()
     gp, bind_report = gate_per_target(gate, binding)
+    unbound = gp is not None and not gate_is_bound(bind_report)
+    if unbound and require_bound:
+        raise ValueError(f"gate table is UNBOUND {{{GATE_UNBOUND_WHY}}}: none of {GATE_BIND_COLUMNS} ties it to this run; "
+                         "give a gate table with assembly_version (gate.gate_table writes it), or switch the check off "
+                         "(--no-require-bound-gate / require_bound_gate=False: values then carry quality PASS_UNBOUND); the export stops")
     cg, note = ["NOT_RUN"] * len(L), [""] * len(L)
     allowed, lowest_used, matched_targets = {}, 0, set()
     if gp is not None:
@@ -639,8 +757,8 @@ def apply_gate(long: pd.DataFrame, gate=None, rule=DEFAULT_GATE_RULE, binding=No
     L.loc[w, "state"] = "NOT_TESTABLE"
     L.loc[w, "missing_reason"] = [(t if g == "FAIL_MEMBER" else f"call gate {g}" + (f": {t}" if t else "")) + f" (rule {rule}; tool state {s})"
                                   for g, t, s in zip(L.call_gate[w], np.asarray(note, dtype=object)[w.to_numpy()], L.tool_state[w])]
-    L = _quality(L)
-    summ = dict(rule=rule, rule_text=GATE_RULES[rule], gate_given=gp is not None,
+    L = _quality(L, gate_unbound=unbound)
+    summ = dict(rule=rule, rule_text=GATE_RULES[rule], gate_given=gp is not None, gate_bound=(not unbound) if gp is not None else None,
                 rows_per_call_gate={k: int(v) for k, v in L.call_gate.value_counts().items()}, values_withheld=int(w.sum()),
                 rows_fail_member=n_member, cells_where_lowest_of_two_gate_rows_held=lowest_used,
                 allowed_not_tested={k: sorted(v) for k, v in allowed.items()}, binding=bind_report)
@@ -709,6 +827,7 @@ def annotation_from_targets(targets, levels=None):
             out.append(row)
     a = pd.DataFrame(out)
     check_ids(a, "feature annotation")
+    check_copy_key_coordinates(a, what="feature annotation")
     return a.drop_duplicates("feature_id").reset_index(drop=True)
 
 
@@ -813,6 +932,7 @@ def covariates(long: pd.DataFrame, pedigree=None, states: pd.DataFrame = None):
 def write_fam(cov: pd.DataFrame, path):
     """PLINK .fam: family id (sib family; the fish id when not in the pedigree table), fish id, father, mother
     (0 unless the pedigree table has father_id / mother_id), sex (0 unless given), phenotype -9."""
+    check_written_fish_ids(cov.fish_id, "samples.fam")
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for r in cov.itertuples():
             fam = r.fish_id if is_no_group(r.family) else r.family
@@ -915,6 +1035,7 @@ def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_len
     quality of a flagged value. DS is never written (it is for hard calls 0 / 1 / 2 only).
     No file is written when no feature has coordinates (D11). Returns (n records, table of the features not exported)."""
     fish = list(fish) if fish is not None else list(pd.unique(long.fish_id))
+    check_written_fish_ids(fish, "VCF sample columns")
     a = ann.set_index("feature_id")
     ok = (a.contig.fillna("") != "") & a.start0.notna() & a.end.notna()
     skipped = pd.DataFrame(dict(feature_id=a.index[~ok], feature_level=a.feature_level[~ok].to_numpy(),
@@ -932,7 +1053,8 @@ def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_len
                                                     _fmt(float(r.upper_bound_95)) if pd.notna(r.upper_bound_95) else ".",
                                                     clean_id(r.tool_state) or ".", re.sub(r"[^A-Za-z0-9_.+|=-]", "_", r.estimator) or ".",
                                                     re.sub(r"[\s:,=]+", "_", ft) or "."])
-    link = [c for c in LINK_COLUMNS if c in a]
+    # an INFO line only for a link column that a written feature carries (a GENE_FAMILY line without a value misleads)
+    link = [c for c in LINK_COLUMNS if c in a and (a[c].fillna("").astype(str) != "").any()]
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("##fileformat=VCFv4.3\n")
         fh.write(f"##source={SOURCE_TOOL} {version}\n".replace(" \n", "\n"))
@@ -961,7 +1083,7 @@ def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_len
         fh.write('##FORMAT=<ID=ST,Number=1,Type=String,Description="KWeave state of the row (tool_state of the long table)">\n')
         fh.write('##FORMAT=<ID=EST,Number=1,Type=String,Description="Estimator, with |policy= and |control_set= when given">\n')
         fh.write('##FORMAT=<ID=FT,Number=1,Type=String,Description="PASS; the contract missing state of a missing row; or the ;-joined filter words of a '
-                 'flagged value (FLAGGED, LOW_REL_COHORT, GATE_FAIL, GATE_FAIL_MEMBER, GATE_NOT_RUN); every word has a FILTER line">\n')
+                 'flagged value (FLAGGED, LOW_REL_COHORT, GATE_FAIL, GATE_FAIL_MEMBER, GATE_NOT_RUN, PASS_UNBOUND); every word has a FILTER line">\n')
         for c in (contig_lengths or {}):
             fh.write(f"##contig=<ID={c},length={int(contig_lengths[c])}>\n")
         if not contig_lengths:
@@ -1102,7 +1224,7 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
                prefix="", k=31, panel_version="", assembly_version="", contig_lengths: dict = None, min_fish=3, version="", dosage_ranges=False,
                selection: dict = None, gate=None, gate_rule=DEFAULT_GATE_RULE, assembly="fClaHyb", frame="", inputs=None, input_maturity=(),
                command="", assembly_version_source="", reference=None, reference_sha256="", binding=None, family_membership=None,
-               pedigree_fish_column=None):
+               pedigree_fish_column=None, require_bound_gate=False, membership_min_share=1.0):
     """Every export file from the state rows (report.result_report()['states']) and / or the estimate rows of
     dosage.estimate_dosage. Returns {name: path} (no 'vcf' when no feature has coordinates).
 
@@ -1120,7 +1242,13 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
     family_membership  table of membership.load_family_membership (registered, id-keyed): gene_family of copy features
                      is taken from it and the gene_family files are not lowered; without it gene_family is the panel
                      label and those files are [METHOD NOT YET CORRECT] (N12 / MRB063)
+                     The table is re-checked here (registry row and file md5 read again; a frame is not trusted on its
+                     attrs; N21). Copies matched / not matched go to the manifest and the header; 0 matched is refused;
+                     a share matched below membership_min_share (default 1.0 = every copy) keeps the gene_family files
+                     [METHOD NOT YET CORRECT] (step:gene_family_membership_partial) with the reason (N20)
     pedigree_fish_column  the fish column of the pedigree when it has more than one accepted name (N14)
+    require_bound_gate  refuse a gate table without any binding column (N22; the CLI default is ON). When False such a
+                     gate is applied as UNBOUND: header line, quality PASS_UNBOUND, maturity step:gate_unbound
     When a fish x feature is in both the state rows and the estimate rows (same feature id AND native id), the state row
     is exported and the estimate row is counted in the manifest (n_estimate_rows_superseded_by_state_rows): a fixed
     rule, never input order. Feature-id collisions are checked over both parts before (N1)."""
@@ -1157,23 +1285,47 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
     bind.setdefault("assembly_version", assembly_version)
     bind.setdefault("panel_version", panel_version)
     bind.setdefault("panel_reference_sha256", (ref_rec or {}).get("sha256", "") or reference_sha256)
-    long, gate_summary = apply_gate(long, gate, gate_rule, binding=bind, annotation=annotation)
+    long, gate_summary = apply_gate(long, gate, gate_rule, binding=bind, annotation=annotation, require_bound=require_bound_gate)
+    gate_unbound = gate_summary["gate_given"] and not gate_summary["gate_bound"]
     long = check_long(_combination_in_estimator(long))
     ann = annotation_table(long, annotation, k, panel_version, assembly_version, states)
+    check_copy_key_coordinates(ann, contig_lengths)                                  # N24
     membership_basis = MEMBERSHIP_BASIS_LABEL
+    membership_report = {}
+    gf_keys = []
     if family_membership is not None:
-        fm = family_membership
-        basis = str(fm.attrs.get("membership_basis", ""))
-        if not fm.attrs.get("registry"):
-            raise ValueError("family_membership must come from membership.load_family_membership(path, registry=...) (MRB063)")
+        from . import membership as MB
+        fm = MB.recheck(family_membership)            # N21: registry row and file md5 read again; the handed frame is not trusted
+        basis = str(fm.attrs.get("membership_basis", "")).strip()
         mp = fm.groupby("copy_id").gene_family.apply(lambda x: ",".join(sorted(set(x))))
         is_copy = ann.feature_level == "copy"
-        ann.loc[is_copy, "gene_family"] = [mp.get(f.split(":", 1)[1], "") for f in ann.feature_id[is_copy]]
+        keys = [f.split(":", 1)[1] for f in ann.feature_id[is_copy]]
+        matched = [k_ for k_ in keys if k_ in mp.index]
+        n_copy, n_match = len(keys), len(matched)
+        if n_copy and not n_match:
+            raise ValueError(f"family_membership {fm.attrs.get('source_path')}: 0 of {n_copy} copy features matched (the table's copy ids are "
+                             f"{fm.attrs.get('id_space')!r}, e.g. {fm.copy_id.iloc[0]!r}; the export's copy keys are <Hap>:<gene id>, e.g. "
+                             f"{keys[0]!r}): refused, no gene_family would be set")
+        ann.loc[is_copy, "gene_family"] = [mp.get(k_, "") for k_ in keys]
         if "gene_family" in ann:
             ann.loc[~is_copy, "gene_family"] = ""        # panel labels of other levels are not carried beside a registered membership
-        membership_basis = f"{basis} (registered table {fm.attrs.get('source_path')} md5 {fm.attrs.get('source_md5')})"
+        share = n_match / n_copy if n_copy else float("nan")
+        membership_report = dict(copies_matched=n_match, copies_not_matched=n_copy - n_match, share_matched=share,
+                                 min_share=membership_min_share, not_matched=sorted(set(keys) - set(matched))[:50],
+                                 n_label_form_values=fm.attrs.get("n_label_form_values", 0), label_form_values=fm.attrs.get("label_form_values", []),
+                                 method_reference=fm.attrs.get("method_reference", ""))
+        membership_basis = (f"{basis or 'NOT STATED'} (registered table {fm.attrs.get('source_path')} md5 {fm.attrs.get('source_md5')}; "
+                            f"method {fm.attrs.get('method_reference', '')}; copies matched {n_match} of {n_copy}; "
+                            f"label-form family values {fm.attrs.get('n_label_form_values', 0)})")
+        if n_copy and share < membership_min_share:
+            gf_keys = ["step:gene_family_membership_partial"]
+            membership_report["reason"] = (f"{n_copy - n_match} of {n_copy} copy features have no row in the registered membership "
+                                           f"(share matched {share:.2f} < stated minimum {membership_min_share:.2f})")
     has_gene_family = "gene_family" in ann and (ann.gene_family.fillna("").astype(str) != "").any()
-    gf_keys = ["step:gene_family_panel_label"] if has_gene_family and family_membership is None else []
+    if has_gene_family and family_membership is None:
+        gf_keys = ["step:gene_family_panel_label"]
+    if not has_gene_family and family_membership is None:
+        membership_basis = "no gene_family values"
     xw = crosswalk(long, ann, cm)
     cov = covariates(long, ped, states)
     ped_family = ped is not None and (ped["family"].notna().any() or ped["cc"].notna().any())
@@ -1186,6 +1338,8 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
     value_keys = list(input_maturity) + [MT.policy_key(p) for p in pd.unique(long.policy[long.tool_state != "NO_ROW_FOR_SELECTED_COMBINATION"])]
     fam_keys = ["step:pedigree_family_cc_broodlink"] if ped_family else []
     group_keys = [] if gate_summary["gate_given"] else ["step:group_files_without_gate"]
+    if gate_unbound:
+        value_keys = value_keys + ["step:gate_unbound"]          # N22: every gated file is lowered
     holds = dict(long=value_keys, matrix=value_keys, state_matrix=value_keys, vcf=value_keys + gf_keys, covariates=value_keys + fam_keys,
                  fam=fam_keys, group_summary=value_keys + fam_keys + group_keys, fixed_differences=value_keys + fam_keys + group_keys,
                  annotation=gf_keys, feature_sets=gf_keys, plink_set=gf_keys, regenie_setlist=gf_keys, regenie_anno=gf_keys)
@@ -1202,7 +1356,7 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
                 frame=frame, coordinates=COORDINATES, created=datetime.datetime.now().isoformat(timespec="seconds"), command=command,
                 parameters=dict(k=k, panel_version=panel_version, min_fish=min_fish, dosage_ranges=dosage_ranges, prefix=prefix),
                 selection=selection or {}, selection_rule=rules, gate_rule=gate_rule, gate_binding=gate_summary.get("binding", {}),
-                membership_basis=membership_basis if has_gene_family else "no gene_family values", inputs=recs)
+                membership_basis=membership_basis, inputs=recs)
     gs = gate_summary
     gate_line = (f"call_gate: rule {gate_rule} ({GATE_RULES[gate_rule]}); rows per call gate {gs['rows_per_call_gate']}; "
                  f"values withheld {gs['values_withheld']}; rows FAIL_MEMBER {gs['rows_fail_member']}"
@@ -1211,7 +1365,8 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
                  + (f"; gate fish not in the export {gs['n_gate_fish_not_in_export']}, export fish without a gate row "
                     f"{gs['n_export_fish_without_gate_row']}, gate rows matching no feature {gs['n_gate_rows_matching_no_feature']} (lists in the manifest)"
                     if gs["gate_given"] else "; NO GATE WAS GIVEN: every value is GATE_NOT_RUN"))
-    group_gate_line = ("gate: " + (f"rule {gate_rule}; values of a FAIL / FAIL_MEMBER gate" + (" or without a gate run" if gate_rule == "withhold_not_pass" else "")
+    unbound_line = f"gate: UNBOUND {{{GATE_UNBOUND_WHY}}}: the gate table is not tied to this run; PASS values carry quality {PASS_UNBOUND} (maturity lowered, step:gate_unbound)"
+    group_gate_line = ("gate: " + (f"UNBOUND {{{GATE_UNBOUND_WHY}}}; " if gate_unbound else "") + (f"rule {gate_rule}; values of a FAIL / FAIL_MEMBER gate" + (" or without a gate run" if gate_rule == "withhold_not_pass" else "")
                                    + " are not used (n_withheld_by_gate); n_used = rows used" if gs["gate_given"]
                                    else "NO GATE WAS GIVEN: every value used here is GATE_NOT_RUN (maturity lowered, step:group_files_without_gate)"))
     fish_not_ped = cov.attrs.get("fish_not_in_pedigree", [])
@@ -1219,10 +1374,14 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
                  + (f"({next((r['path'] + ' md5 ' + r['md5'] for r in recs if r['role'] == 'pedigree / fish covariates'), '')})" if ped is not None else "(none given)")
                  + f"; fish without a group: '{NO_GROUP}' (contract no-group word) with the reason in group_reason; fish not in the pedigree table: "
                  + f"{len(fish_not_ped)}" + "; broodstock_family / network_component are alias copies of family / cc (0.4.0 names, kept for one version)")
+    near_line = ("near-identical fish ids (case / zero padding; kept unchanged, check the input): "
+                 + ("; ".join(" / ".join(g) for g in near) if near else "none"))
+    fish_line = fish_line + "; " + near_line
     n_fill_total = int(sum(n_fill.values()))
     selection_line = ("selection of one row per fish x feature: " + "; ".join(f"{k_}: {v}" for k_, v in rules.items())
                       + f"; cells without a row of the chosen combination (NOT_ASSESSED): {n_fill_total}")
-    gf_line = f"gene_family membership_basis={membership_basis}"
+    gf_line = f"gene_family membership_basis={membership_basis}" + (f"; {membership_report['reason']}" if membership_report.get("reason") else "")
+    gate_lines = [unbound_line, gate_line] if gate_unbound else [gate_line]
 
     os.makedirs(outdir, exist_ok=True)
     p = lambda n: os.path.join(outdir, prefix + n)
@@ -1240,13 +1399,13 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
     def wt(df, path, name, comments=(), index=False):
         return _write_tsv(df, path, prov, *lab(name), comments=comments, index=index)
 
-    wt(long, paths["long"], "long", [gate_line, selection_line, "state = contract state; tool_state = KWeave word; value_type is a k-mer dosage "
-                                                                "estimate, not a copy number; missing rows are NA, never 0"])
+    wt(long, paths["long"], "long", gate_lines + [selection_line, near_line, "state = contract state; tool_state = KWeave word; value_type is a k-mer dosage "
+                                                                            "estimate, not a copy number; missing rows are NA, never 0"])
     fish = list(cov.fish_id)
     wt(long.pivot(index="feature_id", columns="fish_id", values="value").reindex(index=ann.feature_id, columns=fish), paths["matrix"], "matrix",
-       [gate_line, "NA = no value (see state_matrix.tsv and the long table)"], index=True)
+       gate_lines + [near_line, "NA = no value (see state_matrix.tsv and the long table)"], index=True)
     wt(long.pivot(index="feature_id", columns="fish_id", values="state").reindex(index=ann.feature_id, columns=fish), paths["state_matrix"],
-       "state_matrix", ["contract state per fish x feature"], index=True)
+       "state_matrix", gate_lines[:-1] + ["contract state per fish x feature"], index=True)
     wt(ann, paths["annotation"], "annotation", [gf_line, "copy features: " + COPY_KEY_NOTE])
     wt(xw, paths["crosswalk"], "crosswalk", ["copy features: " + COPY_KEY_NOTE])
     wt(cov, paths["covariates"], "covariates", [fish_line])
@@ -1258,7 +1417,7 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
     n_vcf, skipped = write_vcf(long, ann, paths["vcf"], fish, contig_lengths, version,
                                header_lines=["kweave_provenance=" + json.dumps(dict(prov, file=os.path.basename(paths["vcf"]), maturity=vlab,
                                                                                     maturity_reason=vwhy), sort_keys=True, default=str),
-                                             "kweave_" + gate_line.replace(": ", "=", 1)], membership_basis=membership_basis)
+                                             ] + ["kweave_" + x.replace(": ", "=", 1) for x in gate_lines], membership_basis=membership_basis)
     not_written = {}
     if not n_vcf:
         paths.pop("vcf")
@@ -1275,7 +1434,8 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
                        n_estimate_rows_superseded_by_state_rows=n_superseded,
                        n_cells_not_assessed_by_selection=n_fill_total, cells_not_assessed_by_selection_per_part=n_fill,
                        fish_not_in_pedigree=fish_not_ped, n_fish_not_in_pedigree=len(fish_not_ped),
-                       near_identical_fish_ids=near, reference=ref_rec or "not given", membership_basis=membership_basis if has_gene_family else "",
+                       near_identical_fish_ids=near, reference=ref_rec or "not given", membership_basis=membership_basis,
+                       family_membership=membership_report or "not given", gate_unbound=bool(gate_unbound),
                        n_vcf_records=int(n_vcf), n_features_not_in_vcf=int(len(skipped)), files_not_written=not_written,
                        states=long.state.value_counts().to_dict(), tool_states=long.tool_state.value_counts().to_dict(),
                        call_gate=gate_summary, value_type=VALUE_TYPE, state_map=STATE_MAP, estimate_status_map=ESTIMATE_STATUS_MAP,

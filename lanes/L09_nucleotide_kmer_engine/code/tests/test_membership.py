@@ -17,7 +17,8 @@ def _write(tmp_path, df, name="m.tsv", family_column="gene_family", basis="seque
     df.to_csv(p, sep="\t", index=False)
     m = md5 or hashlib.md5(open(p, "rb").read()).hexdigest()
     reg = os.path.join(str(tmp_path), "REGISTRY.tsv")
-    pd.DataFrame([dict(path=p, md5=m, copy_column="copy_id", family_column=family_column, id_space="GFC", membership_basis=basis)]).to_csv(
+    pd.DataFrame([dict(path=p, md5=m, copy_column="copy_id", family_column=family_column, id_space="GFC", membership_basis=basis,
+                       method_reference="F:/runs/orthofinder/N0.tsv " + "c" * 32)]).to_csv(
         reg, sep="\t", index=False)
     return p, reg, m
 

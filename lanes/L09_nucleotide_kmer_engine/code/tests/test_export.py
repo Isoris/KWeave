@@ -36,9 +36,10 @@ def run(tmp_path_factory):
                              cluster="clusterX" if i in (2, 3) else "", family="famT", gene=f"gene{i}") for i in range(1, 7)])  # T7: no coordinates
     out = RP.result_report(M, pedigree=ped, max_flagged_share=0.5)
     d = str(tmp_path_factory.mktemp("export"))
-    gate = pd.DataFrame(dict(target=[f"T{i}" for i in range(1, 8)], call_gate="PASS"))       # every target passed its gate (planted)
+    gate = pd.DataFrame(dict(target=[f"T{i}" for i in range(1, 8)], call_gate="PASS",       # every target passed its gate (planted)
+                             assembly_version="fixture"))                                    # bound to the run (confirmation pass N22)
     paths = EX.export_all(d, states=out["states"], annotation=ann, pedigree=ped, contig_lengths=dict(chr1=50000, chr2=40000), version="test",
-                          gate=gate)
+                          gate=gate, assembly_version="fixture")
     return dict(out=out, paths=paths, ped=ped, dir=d, M=M, ann=ann)
 
 

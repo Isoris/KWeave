@@ -186,8 +186,8 @@ def test_N6_member_FAIL_flagged_under_flag_and_parents_without_gated_members_are
 def test_N7_group_files_use_only_rows_that_pass_the_gate_rule(tmp_path):
     S = states([st("F%d" % i, "T1", 1.0 if i < 3 else 0.0, state="DOSAGE_ESTIMATED" if i < 3 else "NOT_FOUND", policy="") for i in range(6)])
     ped = pd.DataFrame(dict(fish_id=["F%d" % i for i in range(6)], family=["A"] * 3 + ["B"] * 3, cc="CC1", population="P"))
-    g = pd.DataFrame([dict(sample="", target="T1", control_id="C05", gate_state="FAIL_RULE", call_gate="FAIL")])
-    p = EX.export_all(str(tmp_path / "flag"), states=S, pedigree=ped, version="x", gate=g, gate_rule="flag")
+    g = pd.DataFrame([dict(sample="", target="T1", control_id="C05", gate_state="FAIL_RULE", call_gate="FAIL", assembly_version="v1")])  # bound (N22)
+    p = EX.export_all(str(tmp_path / "flag"), states=S, pedigree=ped, version="x", gate=g, gate_rule="flag", assembly_version="v1")
     assert len(rd(p["fixed_differences"])) == 0
     gs = rd(p["group_summary"])
     r = gs[(gs.group_type == "family") & (gs.group == "A")].iloc[0]
@@ -276,8 +276,8 @@ def test_N12_gene_family_label_files_are_method_not_yet_correct(tmp_path):
 # ---------------------------------------------------------------------------------------------- N13 (D9-1) + D2 VAL line
 def test_N13_low_relative_to_cohort_is_a_flagged_value_with_a_declared_FT(tmp_path):
     S = states([st("A", "T1", 0.6, state="LOW_RELATIVE_TO_COHORT", policy="")])
-    g = pd.DataFrame([dict(sample="A", target="T1", control_id="C05", gate_state="PASS", call_gate="PASS")])
-    p = EX.export_all(str(tmp_path), states=S, annotation=ANN, version="x", gate=g)
+    g = pd.DataFrame([dict(sample="A", target="T1", control_id="C05", gate_state="PASS", call_gate="PASS", assembly_version="v1")])   # bound (N22)
+    p = EX.export_all(str(tmp_path), states=S, annotation=ANN, version="x", gate=g, assembly_version="v1")
     L = rd(p["long"])
     assert (L.state[0], L.value[0], L.quality[0]) == ("VALUE", 0.6, "FLAGGED")
     lines = open(p["vcf"], encoding="utf-8").read().splitlines()
@@ -337,7 +337,8 @@ def _registered(tmp_path, df, basis="sequence-derived (OrthoFinder HOG)", copy_c
     df.to_csv(p, sep="\t", index=False)
     m = md5 or hashlib.md5(open(p, "rb").read()).hexdigest()
     reg = os.path.join(str(tmp_path), "MEMBERSHIP_REGISTRY.tsv")
-    pd.DataFrame([dict(path=p, md5=m, copy_column=copy_column, family_column=family_column, id_space="GFC", membership_basis=basis)]).to_csv(reg, sep="\t", index=False)
+    pd.DataFrame([dict(path=p, md5=m, copy_column=copy_column, family_column=family_column, id_space="GFC", membership_basis=basis,
+                       method_reference="F:/runs/orthofinder/N0.tsv " + "c" * 32)]).to_csv(reg, sep="\t", index=False)
     return p, reg
 
 

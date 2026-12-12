@@ -45,4 +45,4 @@ from .export import export_all
 from . import membership
 
 # nkmer 0.4.2 (same branch): fix round 2 after the re-verify of 12 Dec 2026 (N1-N17)
-__version__ = "0.4.2"
+__version__ = "0.4.3"

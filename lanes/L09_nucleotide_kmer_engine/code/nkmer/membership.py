@@ -6,9 +6,14 @@ grouping, under review as MRB063). The package never does that. A family -> copy
 load_family_membership(path, registry=<registry file>):
 
   - the table must be a row of the registry file (a TSV with the columns path, md5, copy_column, family_column,
-    id_space, membership_basis); the md5 is read from the registry, never from the caller, and compared with the file;
+    id_space, membership_basis, method_reference); the md5 is read from the registry, never from the caller, and
+    compared with the file;
   - membership_basis says how the membership was made. A basis that is empty, 'not stated', or a label / description /
     name / symbol / text match is refused for family grouping, however the values look;
+  - method_reference gives the path AND md5 of the table or run that produced the membership (sequence clustering,
+    domain architecture, gene tree ...); it is required for every accepted basis (12 Dec 2026 confirmation pass);
+  - family values that read like a name ('aerolysin-like') cannot be refused by their form alone (an id can look like
+    a word): they are counted (attrs n_label_form_values) and the export reports the count in its header;
   - the copy and family columns of the registry row must exist and hold ids: a column whose name says it is a
     description / label / product / name / symbol, or whose values hold white space, is refused;
   - no copy id is empty; a row repeated exactly is one row; the same copy in two families is kept (a copy can belong to
@@ -27,9 +32,31 @@ import re
 import pandas as pd
 
 DESCRIPTION_WORDS = ("description", "desc", "label", "product", "name", "symbol", "title", "annotation_text", "note")
-REGISTRY_COLUMNS = ("path", "md5", "copy_column", "family_column", "id_space", "membership_basis")
+REGISTRY_COLUMNS = ("path", "md5", "copy_column", "family_column", "id_space", "membership_basis", "method_reference")
 REFUSED_BASIS_WORDS = ("label", "description", "desc", "name", "symbol", "text", "product", "title", "not stated", "unknown")
 _WS = re.compile(r"\s")
+_MD5 = re.compile(r"\b[0-9a-fA-F]{32}\b")
+# family values that read like a name rather than an id (e.g. 'aerolysin-like', 'c-type_lectin_domain'): counted and
+# reported, never refused by form alone (an id can look like a word; N16 remainder)
+LABEL_FORM = re.compile(r"(?i)(like|domain|protein|containing|putative|uncharacteri[sz]ed|family|receptor|factor|kinase)"
+                        r"|^[A-Za-z]+([-_][A-Za-z]+)+$")
+
+
+def label_form_values(values):
+    """The distinct family values whose form reads like a name / description (LABEL_FORM)."""
+    return sorted({str(v) for v in values if LABEL_FORM.search(str(v))})
+
+
+def check_method_reference(ref, path):
+    """N16 remainder: the registry row must name the table or run that produced the membership: '<path> <md5>' (any
+    separator) with a 32-hex md5. Returns (path part, md5)."""
+    ref = str(ref or "").strip()
+    m = _MD5.search(ref)
+    rest = (_MD5.sub("", ref).strip(" |;,\t") if m else "")
+    if not m or not rest:
+        raise ValueError(f"family membership table {path}: method_reference {ref!r} in the registry must give the path AND md5 of the table "
+                         "or run that produced the membership (e.g. 'F:/runs/orthofinder/N0.tsv 0123...cdef'); refused (MRB063)")
+    return rest, m.group().lower()
 
 
 def _md5(path):
@@ -79,6 +106,8 @@ def load_family_membership(path, registry=None, copy_column=None, family_column=
                          "(label / description / name match, or not stated; MRB063)")
     if not str(row["id_space"]).strip():
         raise ValueError(f"family membership table {path}: id_space not stated in the registry")
+    # every accepted basis (sequence clustering, domain architecture, gene tree / orthology, curated ...) names its source
+    mref_path, mref_md5 = check_method_reference(row.get("method_reference", ""), path)
     cc, fc = row["copy_column"], row["family_column"]
     for given, reg, what in ((copy_column, cc, "copy_column"), (family_column, fc, "family_column")):
         if given and given != reg:
@@ -106,7 +135,33 @@ def load_family_membership(path, registry=None, copy_column=None, family_column=
                              "(MRB063: family membership by description label is refused)")
     t = t.drop_duplicates().reset_index(drop=True)
     multi = t.groupby("copy_id").gene_family.nunique()
+    lf = label_form_values(t.gene_family)
     t.attrs.update(registry=os.path.abspath(str(registry)).replace("\\", "/"), source_path=os.path.abspath(path).replace("\\", "/"), source_md5=got,
-                   id_space=row["id_space"], membership_basis=basis, n_copies=int(t.copy_id.nunique()),
-                   n_families=int(t.gene_family.nunique()), copies_in_more_than_one_family=sorted(multi[multi > 1].index))
+                   id_space=row["id_space"], membership_basis=basis, method_reference=f"{mref_path} md5 {mref_md5}",
+                   n_copies=int(t.copy_id.nunique()), n_families=int(t.gene_family.nunique()),
+                   copies_in_more_than_one_family=sorted(multi[multi > 1].index),
+                   n_label_form_values=len(lf), label_form_values=lf[:20])
+    return t
+
+
+def recheck(fm):
+    """N21: a membership table handed to the export is not trusted on its attrs. The registry row named in
+    attrs['registry'] / attrs['source_path'] is read again, the file is loaded again through load_family_membership (md5
+    from the registry, compared with the file), and the handed table must hold the same (copy_id, gene_family) rows.
+    Returns the table loaded from the file."""
+    reg, src = fm.attrs.get("registry"), fm.attrs.get("source_path")
+    if not reg or not src:
+        raise ValueError("family_membership must come from membership.load_family_membership(path, registry=...) (attrs registry / "
+                         "source_path missing; MRB063)")
+    t = load_family_membership(src, registry=reg)
+    if fm.attrs.get("source_md5") and fm.attrs["source_md5"] != t.attrs["source_md5"]:
+        raise ValueError(f"family_membership: attrs md5 {fm.attrs['source_md5']} is not the md5 of {src} ({t.attrs['source_md5']}): refused")
+    cols = [c for c in ("copy_id", "gene_family") if c in fm]
+    if cols != ["copy_id", "gene_family"]:
+        raise ValueError("family_membership needs the columns copy_id and gene_family of load_family_membership")
+    a = set(zip(fm.copy_id.astype(str), fm.gene_family.astype(str)))
+    b = set(zip(t.copy_id.astype(str), t.gene_family.astype(str)))
+    if a != b:
+        raise ValueError(f"family_membership: the handed table differs from the registered file {src} ({len(a - b)} row(s) not in the file, "
+                         f"{len(b - a)} file row(s) missing): refused, only the registered file is used")
     return t

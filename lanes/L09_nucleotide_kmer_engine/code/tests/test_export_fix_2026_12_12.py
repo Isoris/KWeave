@@ -224,7 +224,8 @@ def test_CR876_broodlink_covariates_read_by_name():
 GATE = pd.DataFrame([dict(sample="", target="T1", control_id="C05", gate_state="FAIL_RULE", call_gate="FAIL", allowed_not_tested_reason=""),
                      dict(sample="", target="T2", control_id="C13", gate_state="ALLOWED_NOT_TESTED", call_gate="PASS",
                           allowed_not_tested_reason="region-versus-full parity not run (author allow-list)"),
-                     dict(sample="", target="T2", control_id="C05", gate_state="PASS", call_gate="PASS", allowed_not_tested_reason="")])
+                     dict(sample="", target="T2", control_id="C05", gate_state="PASS", call_gate="PASS", allowed_not_tested_reason="")]
+                    ).assign(run_id="t")              # bound to the run (confirmation pass N22); the exports below give binding run_id t
 ROWS3 = [dict(sample="A", target=t, result_state="DOSAGE_ESTIMATED", dosage_estimate=2.0, policy="") for t in ("T1", "T2", "T3")]
 
 
@@ -236,7 +237,7 @@ def test_K10_without_a_gate_a_value_is_not_PASS():
 def test_K10_a_failed_gate_changes_the_export(tmp_path):
     S = states(ROWS3)
     no = read(EX.export_all(str(tmp_path / "no"), states=S, version="t")["long"]).set_index("native_id")
-    p = EX.export_all(str(tmp_path / "g"), states=S, version="t", gate=GATE)
+    p = EX.export_all(str(tmp_path / "g"), states=S, version="t", gate=GATE, binding=dict(run_id="t"))
     g = read(p["long"], keep_default_na=False, na_values=["NA"]).set_index("native_id")
     assert no.value["T1"] == 2.0 and no.call_gate["T1"] == "NOT_RUN"
     assert g.call_gate["T1"] == "FAIL" and pd.isna(g.value["T1"]) and g.state["T1"] == "NOT_TESTABLE" and "C05 FAIL_RULE" in g.missing_reason["T1"]
@@ -247,9 +248,9 @@ def test_K10_a_failed_gate_changes_the_export(tmp_path):
     assert "# call_gate: rule withhold_failed" in head and "C13 ALLOWED_NOT_TESTED" in head
     man = json.load(open(p["manifest"]))
     assert man["call_gate"]["values_withheld"] == 1 and any("C13 ALLOWED_NOT_TESTED" in k for k in man["call_gate"]["allowed_not_tested"])
-    f = read(EX.export_all(str(tmp_path / "f"), states=S, version="t", gate=GATE, gate_rule="flag")["long"]).set_index("native_id")
+    f = read(EX.export_all(str(tmp_path / "f"), states=S, version="t", gate=GATE, binding=dict(run_id="t"), gate_rule="flag")["long"]).set_index("native_id")
     assert f.value["T1"] == 2.0 and f.quality["T1"] == "GATE_FAIL"
-    w = read(EX.export_all(str(tmp_path / "w"), states=S, version="t", gate=GATE, gate_rule="withhold_not_pass")["long"]).set_index("native_id")
+    w = read(EX.export_all(str(tmp_path / "w"), states=S, version="t", gate=GATE, binding=dict(run_id="t"), gate_rule="withhold_not_pass")["long"]).set_index("native_id")
     assert pd.isna(w.value["T3"]) and w.state["T3"] == "NOT_TESTABLE" and w.value["T2"] == 2.0
 
 

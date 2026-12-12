@@ -189,7 +189,8 @@ def _export_kw(args):
                 assembly=asm, assembly_version=ver, frame=frame, assembly_version_source=src, inputs=inputs,
                 command="nkmer_cli.py " + " ".join(sys.argv[1:]), reference=ref or None,
                 reference_sha256=(p.get("reference_sha256", "") if is_default else ""), binding=binding or None,
-                pedigree_fish_column=getattr(args, "pedigree_fish_column", None))
+                pedigree_fish_column=getattr(args, "pedigree_fish_column", None),
+                require_bound_gate=getattr(args, "require_bound_gate", True))
 
 
 def _states_and_exports(metrics, args, estimates=None, cat=None):
@@ -413,6 +414,9 @@ def _export_args(p):
     p.add_argument("--panel-md5", dest="panel_md5", help="panel md5 compared with the gate table's panel_md5 column")
     p.add_argument("--pedigree-fish-column", dest="pedigree_fish_column",
                    help="fish column of the pedigree when it has two accepted fish columns (e.g. fish_id and sample) that differ")
+    p.add_argument("--require-bound-gate", dest="require_bound_gate", action=argparse.BooleanOptionalAction, default=True,
+                   help="refuse a gate table without assembly_version / panel / run columns (default ON; --no-require-bound-gate applies "
+                        "it as UNBOUND: quality PASS_UNBOUND, maturity lowered)")
 
 
 def main(argv=None):
