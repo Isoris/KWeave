@@ -141,6 +141,9 @@ class CommandLine(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("give them all", r.stderr + r.stdout)
 
+    @unittest.skipIf(not (os.path.isfile(selftest.REAL_FASTA) and os.path.isfile(selftest.REAL_TSV)),
+                     "real regression fixture (fixture/real_1to1_regression.faa + _pairs.tsv) is not in this copy: tools/sync_from_lanes.py "
+                     "excludes it on purpose (real protein sequences); built in the lane by tools/build_real_regression_fixture.py; never faked")
     def test_legacy_j4_command_is_the_set_mode(self):
         r = run_cli("legacy-j4", "--fasta", selftest.REAL_FASTA, "--pairs", selftest.REAL_TSV, "--out", self.out)
         self.assertEqual(r.returncode, 0, r.stderr)

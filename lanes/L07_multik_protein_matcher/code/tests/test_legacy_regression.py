@@ -67,7 +67,17 @@ class FrozenEqualsLive(unittest.TestCase):
                 self.assertTrue(x == y or (math.isnan(x) and math.isnan(y)))
 
 
+REAL_FIXTURE_MISSING = ("real regression fixture %s / %s is not in this copy: tools/sync_from_lanes.py excludes it on purpose "
+                        "(real protein sequences of the table of record); it is built in the lane by tools/build_real_regression_fixture.py. "
+                        "The test runs where the lane fixture exists; it is never faked" % (selftest.REAL_FASTA, selftest.REAL_TSV))
+
+
+def real_fixture_missing():
+    return not (os.path.isfile(selftest.REAL_FASTA) and os.path.isfile(selftest.REAL_TSV))
+
+
 class StoredValuesOfRecord(unittest.TestCase):
+    @unittest.skipIf(real_fixture_missing(), REAL_FIXTURE_MISSING)
     def test_legacy_j4_reproduces_stored_jaccard4(self):
         seqs = pipeline.read_fasta(selftest.REAL_FASTA)
         t = pipeline.read_tsv(selftest.REAL_TSV)
