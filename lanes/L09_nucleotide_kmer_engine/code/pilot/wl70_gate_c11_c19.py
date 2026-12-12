@@ -9,7 +9,19 @@ No CRAM / BAM / FASTQ is read, no WSL call. Inputs are opened read-only; every o
 
 Words: every number is a k-mer dosage ESTIMATE, not a copy number.
 """
+# ##########################################################################################################################
+# MRB063 - METHOD UNDER REVIEW (verify pass of 12 Dec 2026): FAMILY MEMBERSHIP BY DESCRIPTION LABEL. U1B_FAMILY (below) joins
+# the U1b depth rows to the panel family ids through the description text of their `gene_family` column (depth_rows()).
+# This sets the C11 / C12 depth rows of the gate. Not rewritten here; no gate number is changed. Outputs written with this
+# rule: D:\_WL_KWeave_engine_gate_C11_C19_2026-12-07\out_v2 (fish/*/C11*, C12*) and RESULTS_v2 (GATE tables, C11 / C12 rows).
+# ##########################################################################################################################
 from __future__ import annotations
+
+import warnings as _warnings
+_MRB063 = ("family membership by description label: MRB063, method under review (wl70_gate_c11_c19.py joins U1b depth rows "
+           "to panel families by description text)")
+_warnings.warn(_MRB063, UserWarning, stacklevel=1)
+print("WARNING " + _MRB063, file=__import__("sys").stderr)
 
 import argparse
 import json

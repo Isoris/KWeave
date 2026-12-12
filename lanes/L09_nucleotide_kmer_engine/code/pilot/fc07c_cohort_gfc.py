@@ -23,7 +23,23 @@ mode alike it needs a NEW `--out-root`: a store indexed on another word list is 
 
 Words: "estimate", never "validated copy number". Reads: the C. gariepinus broodstock CRAMs (Gar v1.0 frame, Illumina).
 """
+# ##########################################################################################################################
+# MRB063 - METHOD UNDER REVIEW (verify pass of 12 Dec 2026, METHOD_REVIEW_BACKLOG.tsv): FAMILY MEMBERSHIP BY DESCRIPTION LABEL.
+# FAMILIES (below) and cmd_families / the target-table builder select the copies of each cohort panel family by EQUALITY OF
+# THE LiftOn DESCRIPTION TEXT (`t[t.fam == lab]`, e.g. "aerolysin-like"); NOT_INCLUDED drops a second label inside the same
+# locus. This is a name-based grouping: it decides which copies are counted, so it can change every cohort dosage. The
+# script is NOT rewritten and no cohort number is changed in this fix round; the package loader
+# nkmer.membership.load_family_membership takes membership only from a registered id-keyed table (path + md5 + key columns).
+# Outputs written with this rule: RESULTS\FAMILY_LIST_cohort_v102_2026-12-01.tsv, cohort_run_v102_2026-12-01\panels\
+# targets_<family>.tsv and every panel / word list / per-fish estimate / cohort table built from them.
+# ##########################################################################################################################
 from __future__ import annotations
+
+import warnings as _warnings
+_MRB063 = ("family membership by description label: MRB063, method under review (fc07c_cohort_gfc.py selects cohort panel "
+           "copies by equality of the LiftOn description text)")
+_warnings.warn(_MRB063, UserWarning, stacklevel=1)
+print("WARNING " + _MRB063, file=__import__("sys").stderr)
 
 import argparse
 import datetime

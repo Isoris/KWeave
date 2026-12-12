@@ -1,6 +1,18 @@
 """Part 2 report of fix round F-C07c: long table, REPORT_cohort_copy_number_v102_<date>.txt, PDF gallery (one page per family).
 Reads only the per-fish outputs of fc07c_cohort_gfc.py and earlier result tables (read-only). Words: estimates."""
+# ##########################################################################################################################
+# MRB063 - METHOD UNDER REVIEW (verify pass of 12 Dec 2026): FAMILY MEMBERSHIP BY DESCRIPTION LABEL. W35_FAM (below) maps
+# the panel family ids to W35 description labels, and the families themselves come from fc07c_cohort_gfc.FAMILIES
+# (copies selected by LiftOn description text). Not rewritten; no number changed. Outputs: COHORT_LONG_TABLE_v102_2026-12-01,
+# COHORT_TABLE_v102_2026-12-01, REPORT_ / GALLERY_cohort_copy_number_v102_2026-12-01 (W35 comparison rows).
+# ##########################################################################################################################
 from __future__ import annotations
+
+import warnings as _warnings
+_MRB063 = ("family membership by description label: MRB063, method under review (fc07c_cohort_report.py: W35_FAM description "
+           "map; families from fc07c_cohort_gfc.FAMILIES)")
+_warnings.warn(_MRB063, UserWarning, stacklevel=1)
+print("WARNING " + _MRB063, file=__import__("sys").stderr)
 
 import json
 import os
