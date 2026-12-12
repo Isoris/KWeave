@@ -217,6 +217,9 @@ result. One source: `nkmer/maturity.py`. Machine-readable copies: `docs/MATURITY
 | `step:gate_C19_long_read_pass` | [EXPERIMENTAL] | designed with a checkpointed counter and planted resume tests; the read pass itself has not been run |
 | `step:pedigree_family_cc_broodlink` | [METHOD NOT YET CORRECT] | family / CC / parent columns come from BroodLink relatedness-based family inference, which the author labelled [METHOD NOT YET CORRECT] (8 Dec 2026); every file that carries or groups by them takes this label |
 | `step:dosage_policy_not_in_maturity_map` | [EXPERIMENTAL] | a policy name that is not in nkmer/maturity.py POLICY_MATURITY: how far it is validated is not stated |
+| `step:dosage_policy_not_stated` | [EXPERIMENTAL] | the rows give no policy (empty / nan): the read policy behind the values is not stated, so its validation cannot be read (re-verify N12, 12 Dec 2026) |
+| `step:gene_family_panel_label` | [METHOD NOT YET CORRECT] | gene_family values are panel labels (LiftOn description text), not a sequence-derived membership (MRB063 / CR-87-2); every file that carries gene_family takes this label until an id-keyed membership table is registered and given through membership.load_family_membership |
+| `step:group_files_without_gate` | [EXPERIMENTAL] | no control gate table was given: group_summary / fixed_differences count values whose gate was not run (re-verify N7, 12 Dec 2026) |
 | `export:long` | [TESTED] | planted states: values, missing-with-reason, never 0 (tests/test_export.py) |
 | `export:matrix` | [TESTED] | pivot of the long table; planted test |
 | `export:state_matrix` | [TESTED] | pivot of the long table; planted test |

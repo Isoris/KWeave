@@ -4,6 +4,74 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-12: branch `fix/verify-2026-12-12`, fix round 2 (not released, not pushed): nkmer 0.4.2
+
+Fix round after the re-verify of 57e47b6 (points N1-N18). Regression tests: `tests/test_reverify_fix_2026_12_12.py`
+(the verifier's reproductions; 34 of 36 fail on 57e47b6, the two others are guards), `tests/test_membership.py`.
+Numbers on valid inputs are unchanged (valid-fixture export of the verifier: 91 / 91 rows, 81 values identical,
+group_summary n / mean / median / sd identical, 2 / 2 VCF records).
+
+Fixed:
+- N1: feature-id collisions are checked over state AND estimate rows before an estimate row is superseded; an estimate
+  row is superseded only when fish, feature id and native id are equal.
+- N2: a selection (or `export_default`) never drops a cell: a fish x feature of the input without a row of the chosen
+  combination gets a `NOT_ASSESSED` row (`tool_state` `NO_ROW_FOR_SELECTED_COMBINATION`, reason "no row for the selected
+  combination (...)"); counted in the manifest (`n_cells_not_assessed_by_selection`) and the long-table header. A
+  selection key whose column is empty in a part (e.g. estimate rows without a policy) is not applied to that part.
+  `export_default`: a cell without a `yes` row is `NOT_ASSESSED` (0.4.1 exported `no` rows when nothing was duplicated).
+- N3: the share rule applies to any value / not-found row that carries both coverage columns, for every estimator
+  (estimator names stripped); covered > reference stops the export.
+- N4: `gate_state` and `call_gate` are checked against the gate.py vocabularies; an unknown word, a FAIL_* gate_state
+  with call_gate PASS, or PASS and FAIL rows for one call stop the export.
+- N5: the gate's `assembly_version`, `panel_reference_sha256`, `panel_version`, `panel_md5`, `run_id`, `count_store_md5`
+  columns (where the gate table carries them) are compared with the export's values; a mismatch or a missing export
+  value stops the export. Gate fish not in the export, export fish without a gate row and gate rows matching no feature
+  are counted (header) and listed (manifest). When a fish row and an all-fish row hold for one cell the LOWEST wins,
+  unless the fish row declares `precedence = fish_specific_over_all`.
+- N6: a member's gate FAIL reaches every parent feature of that fish (annotation `parent_feature_id`, else the family of a
+  panel copy id): `call_gate` `FAIL_MEMBER`, withheld under the withhold rules ("member gate FAIL: n of m members"),
+  quality `GATE_FAIL_MEMBER` under `flag`.
+- N7: `group_summary` / `fixed_differences` use only rows that pass the gate rule (new columns `n_used`,
+  `n_withheld_by_gate`; `# gate:` header line); without a gate the header says so and their label is lowered
+  (`step:group_files_without_gate` [EXPERIMENTAL]).
+- N8: the reference used is an input of the provenance with the sha256 READ from a SHA256SUMS file beside it (never
+  recomputed); CLI `--reference` other than the default of `nkmer_paths.json` requires `--assembly-version`.
+- N9 / N10 / N11: crosswalk notes from the copy map; `copy_key` column (`<Hap>:<gene id>` or
+  `<Hap>:<gene id>:<contig>:<start0>` for an extra copy of one gene on one haplotype) is the documented way out of a
+  copy-key collision; a copy without `<Hap>:<gene id>` is exported at level `locus` (every `copy:` id parses under the
+  contract); annotation / crosswalk header: the gene id is the panel's annotation id of this assembly, not a key across
+  genomes.
+- N12: rows without a policy take `step:dosage_policy_not_stated` [EXPERIMENTAL]; files that carry panel-label
+  `gene_family` values (annotation, set files, VCF) take `step:gene_family_panel_label` [METHOD NOT YET CORRECT] and say
+  `membership_basis=panel label (not sequence-derived)` in the header / INFO description, unless
+  `export_all(family_membership=...)` gives a registered membership table.
+- N13: `LOW_RELATIVE_TO_COHORT` stays a value (state `VALUE`) with quality `FLAGGED` and VCF FT `LOW_REL_COHORT`; every
+  FT word has a `##FILTER` line; the `VAL` FORMAT line says "not a copy number".
+- N14: two accepted names of one attribute with different values (e.g. `family` and `broodstock_family`, `fish_id` and
+  `sample`) are refused naming both; the fish column can be declared (`pedigree_fish_column=`, `--pedigree-fish-column`).
+- N15: fish ids with leading / trailing white space are refused (state rows, estimate rows, pedigree); a fish without a
+  group gets the contract no-group word `unassigned` with the reason in the new `group_reason` column and is in no group
+  row; fish not in the pedigree are counted and listed in the manifest; near-identical fish ids (case / zero padding)
+  raise a warning listing them (ids unchanged; `near_identical_fish_ids` in the manifest).
+- N16: `membership.load_family_membership(path, registry=...)`: the table must be a row of a registry file (path, md5,
+  copy_column, family_column, id_space, membership_basis); the md5 is read from the registry; a label / description /
+  not-stated basis is refused. The 0.4.1 call `(path, md5)` is refused.
+- N17: MRB063 header + run-time warning in `pilot/fc07e_mapq_bins.py` (bed step) and `pilot/fc07f_panel_extension.py`
+  (`gene_body_intervals`); logic unchanged.
+- N18: this file's aamultik line corrected (no slow-test marker exists); INTERFACE section 7 HOGweave row names
+  `gene_family`; the round-1 hand-back test count was wrong (the nkmer suite then had 328 tests, not 345).
+
+Breaks against 0.4.1 (exports only):
+- New columns: `covariates.tsv` `group_reason`; `group_summary.tsv` `n_used`, `n_withheld_by_gate`. New `call_gate`
+  value `FAIL_MEMBER`, quality word `GATE_FAIL_MEMBER`, `tool_state` `NO_ROW_FOR_SELECTED_COMBINATION`.
+- Fish without a group: `unassigned` (0.4.1: `not in pedigree table`), and no group row for them.
+- Copies without `<Hap>:<gene id>`: `locus:<native id>` (0.4.1: `copy:<native id>`).
+- Quality of `LOW_RELATIVE_TO_COHORT` values: `FLAGGED` (0.4.1: `PASS`); VCF FT words joined by `;`.
+- Maturity labels: rows without a policy and files with panel-label `gene_family` are lowered.
+- Refusals that used to pass: white-space fish ids, disagreeing alias columns, gate words outside the vocabulary,
+  gate tables bound to another run, covered > reference, CLI `--reference` without `--assembly-version`.
+- `load_family_membership` signature: `(path, registry=..., copy_column=None, family_column=None)`.
+
 ## 2026-12-12: branch `fix/verify-2026-12-12` (not released, not pushed): nkmer 0.4.1
 
 Fix round of the verify-defeat pass of 12 Dec 2026 on 7ef3b67 (defects D1-D12, change requests CR-ALL-1..8,
@@ -39,7 +107,9 @@ Fixed:
 - MRB063: `nkmer.membership.load_family_membership` (registered id-keyed membership table only); the three cohort pilots
   that group families by description label carry a header and a run-time warning (no logic, no number changed).
 - aamultik: the two tests that need the real regression fixture (excluded from the repository by
-  `tools/sync_from_lanes.py`) skip with that reason; slow tests behind the opt-in marker (see `docs`/hand-back).
+  `tools/sync_from_lanes.py`) skip with that reason. No slow-test marker was added: `test_calibration` (about 18 s) and
+  `test_otosynteny` (about 8 s) ran far below the 5-minute limit on the fix branch, so nothing was split (the verifier's
+  300-s stops were not reproduced).
 
 Breaks against 0.4.0 (exports only; counting, panels, result states and stored outputs are unchanged):
 - `dosage_long.tsv`: `state` holds the contract state (0.4.0: the KWeave word, now in `tool_state`); new columns

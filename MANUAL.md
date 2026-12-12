@@ -119,17 +119,32 @@ criterion by sampling.
 python -B nkmer_cli.py export --states out/RESULT_STATE_per_fish_x_target.tsv [--estimates out/sample_copy_estimates.tsv] \
         [--annotation features.tsv] [--pedigree <BroodLink exports/covariates.tsv>] [--reference ref.fa] [--min-fish 3] [--dosage-ranges] \
         [--gate gate_table.tsv] [--gate-rule withhold_failed|flag|withhold_not_pass] \
-        [--policy P] [--estimator E] [--control-set C] [--assembly-version v1.0.2] [--out out/export]
+        [--policy P] [--estimator E] [--control-set C] [--assembly-version v1.0.2] \
+        [--run-id R] [--count-store-md5 M] [--panel-md5 P] [--pedigree-fish-column fish_id] [--out out/export]
 ```
 
 `states` and `dosage` take the same `--gate`, `--gate-rule`, `--policy`, `--estimator`, `--control-set`,
 `--assembly-version` (default: `assembly_version` of `nkmer_paths.json`, printed with its source).
 
+- A `--reference` other than the one in `nkmer_paths.json` needs `--assembly-version` (0.4.2). The reference path and its
+  sha256 go into the provenance inputs; the sha256 is read from a `SHA256SUMS` file beside the reference (stated as
+  read, never recomputed).
+- `--run-id`, `--count-store-md5`, `--panel-md5` bind the gate to the run: a gate table that carries one of these columns
+  (or `assembly_version`, `panel_version`, `panel_reference_sha256`) with another value is refused.
+- `--pedigree-fish-column` names the fish column when the pedigree has both `fish_id` and `sample` with different values
+  (otherwise refused).
+- Fish absent from the pedigree get `unassigned` with the reason in `covariates.tsv` `group_reason`; they are counted in
+  the manifest and never form a group in `group_summary.tsv`.
+- With a selection (`--policy` ...), a fish x feature cell without that combination is written as `NOT_ASSESSED`
+  (`tool_state NO_ROW_FOR_SELECTED_COMBINATION`), never dropped; the count is in the manifest and the header.
+
 - A table with several policies / estimators / control sets per fish x feature (the cohort table) is refused until you
   name one combination (`--policy`, `--estimator`, `--control-set`) or mark one per cell with a column
   `export_default = yes`. Input order never decides (0.4.1).
 - Without `--gate` every value is exported with quality `GATE_NOT_RUN`; with it, a value of a failed gate is withheld
-  (`NOT_TESTABLE`, default) or flagged (`--gate-rule flag`).
+  (`NOT_TESTABLE`, default) or flagged (`--gate-rule flag`). When a fish row and an all-fish row both apply, the
+  lowest holds unless the gate table declares `precedence`. A member FAIL reaches its parent feature (`FAIL_MEMBER`).
+  `group_summary.tsv` / `fixed_differences.tsv` use only rows that pass the gate rule (`n_used`, `n_withheld_by_gate`).
 - Every TSV starts with `#weave-provenance`, `# coordinates` and `# maturity` lines: read with `comment="#"`.
 - No VCF is written when no feature has coordinates (`EXPORT_MANIFEST.json` -> `files_not_written`).
 
