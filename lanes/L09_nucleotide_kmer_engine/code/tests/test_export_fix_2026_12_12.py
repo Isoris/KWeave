@@ -198,7 +198,8 @@ def test_K9_fish_ids_unchanged_and_contract_fish_columns():
                                     dict(sample="CGA069", target="T1", result_state="DOSAGE_ESTIMATED", dosage_estimate=2.1)]))
     cov = EX.covariates(L)
     assert sorted(L.fish_id) == ["CGA069", "CGA69"]
-    assert list(cov.columns)[:6] == ["fish_id", "family", "cc", "population", "broodstock_family", "network_component"]
+    assert list(cov.columns)[:7] == ["fish_id", "family", "cc", "population", "group_reason", "broodstock_family", "network_component"]
+    assert set(cov.family) == {"unassigned"} and set(cov.group_reason.str.split(";").str[0]) == {"family: no pedigree table given"}
 
 
 def test_D12_a_fish_listed_twice_with_two_families_is_refused():
@@ -210,9 +211,13 @@ def test_D12_a_fish_listed_twice_with_two_families_is_refused():
 
 
 def test_CR876_broodlink_covariates_read_by_name():
-    ped = pd.DataFrame(dict(fish_id=["CGA69"], family=["F3"], cc=["CC2"], population=["P1"], network_component=["IGNORED"]))
+    ped = pd.DataFrame(dict(fish_id=["CGA69"], family=["F3"], cc=["CC2"], population=["P1"]))
     d = RP.read_pedigree(ped)
     assert (d["sample"][0], d["family"][0], d["cc"][0]) == ("CGA69", "F3", "CC2")
+    # 0.4.1 ignored a disagreeing old-name column; since the re-verify (N14) two names of one attribute must agree
+    with pytest.raises(ValueError, match="'cc' and 'network_component'"):
+        RP.read_pedigree(ped.assign(network_component=["IGNORED"]))
+    assert RP.read_pedigree(ped.assign(network_component=["CC2"]))["cc"][0] == "CC2"
 
 
 # ---------------------------------------------------------------------------------------------- D5 (K10)

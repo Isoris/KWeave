@@ -44,23 +44,50 @@ PEDIGREE_ALIASES = {"sample": ("fish_id", "sample", "fish ID", "fish", "sample_i
 OLD_NAMES = {"family": "broodstock_family", "cc": "network_component"}
 
 
-def read_pedigree(path_or_frame):
+def _same(a, b):
+    return (a.fillna("").astype(str) == b.fillna("").astype(str)).all()
+
+
+def read_pedigree(path_or_frame, fish_column=None):
     """Pedigree / fish-attribute table -> columns sample, family, cc, population (+ the alias copies broodstock_family,
     network_component, + every other column unchanged). Column names: PEDIGREE_ALIASES. Values are looked up, never
     inferred; a column that is not in the table is filled with NaN. A fish listed twice with different attributes is
-    refused (D12 of the verify pass of 12 Dec 2026); a row repeated exactly is kept once."""
+    refused (D12 of the verify pass of 12 Dec 2026); a row repeated exactly is kept once.
+    Two accepted names of one attribute in one table (e.g. family and broodstock_family) must hold the same values, else
+    the table is refused naming both columns (N14). For the fish column, fish_column names the one to use when two
+    accepted names differ (e.g. fish_id over an SRR `sample` column); it is never chosen silently. Fish ids with leading /
+    trailing white space are refused (N15)."""
     if path_or_frame is None:
         return None
     d = path_or_frame.copy() if isinstance(path_or_frame, pd.DataFrame) else pd.read_csv(path_or_frame, sep="\t", dtype=str, comment="#")
     for std, names in PEDIGREE_ALIASES.items():
-        if std not in d.columns:
-            hit = [n for n in names if n in d.columns]
-            if hit:
-                d = d.rename(columns={hit[0]: std})
-            elif std == "sample":
-                raise ValueError(f"pedigree table needs a fish column (one of {names})")
-            else:
-                d[std] = np.nan
+        hit = [n for n in names if n in d.columns]
+        if std == "sample" and fish_column:
+            if fish_column not in d.columns:
+                raise ValueError(f"pedigree table has no fish column {fish_column!r} (declared)")
+            other = [n for n in hit if n != fish_column]
+            d = d.drop(columns=other).rename(columns={fish_column: "sample"})
+            continue
+        if len(hit) > 1:
+            first = hit[0]
+            for n in hit[1:]:
+                if not _same(d[first], d[n]):
+                    i = int(np.argmax((d[first].fillna("").astype(str) != d[n].fillna("").astype(str)).to_numpy()))
+                    extra = " (declare the fish column: fish_column= / --pedigree-fish-column)" if std == "sample" else ""
+                    raise ValueError(f"pedigree table has two columns for {std}: {first!r} and {n!r} with different values (row {i}: "
+                                     f"{d[first].iloc[i]!r} vs {d[n].iloc[i]!r}): refused, never one chosen silently{extra}")
+            d = d.drop(columns=hit[1:])
+        if hit:
+            d = d.rename(columns={hit[0]: std})
+        elif std == "sample":
+            raise ValueError(f"pedigree table needs a fish column (one of {names})")
+        else:
+            d[std] = np.nan
+    s = d["sample"].astype(str)
+    bad = s[(s != s.str.strip()) | (s.str.strip() == "")]
+    if len(bad):
+        raise ValueError(f"pedigree table: {len(bad)} fish id(s) are empty or have leading / trailing white space (e.g. {bad.iloc[0]!r}): "
+                         "ids are never stripped or merged")
     for std, old in OLD_NAMES.items():
         d[old] = d[std]
     d = d.drop_duplicates().reset_index(drop=True)

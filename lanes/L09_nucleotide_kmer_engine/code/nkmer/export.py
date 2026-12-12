@@ -1,5 +1,5 @@
-"""Exports for GWAS / QTL / breeding analyses (nkmer 0.4.1, branch fix/verify-2026-12-12; author requirement of 8 Dec 2026;
-fix round of the verify pass of 12 Dec 2026, defects D1-D12).
+"""Exports for GWAS / QTL / breeding analyses (nkmer 0.4.2, branch fix/verify-2026-12-12; author requirement of 8 Dec 2026;
+fix round of the verify pass of 12 Dec 2026, defects D1-D12, and fix round 2 after the re-verify, N1-N17).
 
 Every dosage row of a run (fish x feature, at every level the run produced: word set, copy, locus, subfamily, family,
 cluster ...) is written in forms that association and breeding tools read:
@@ -89,7 +89,40 @@ SOURCE_TOOL = "KWeave nkmer"
 COORDINATES = "0-based half-open"
 FISH_COLUMNS = ("family", "cc", "population")
 FISH_ALIASES = {"broodstock_family": "family", "network_component": "cc"}      # 0.4.0 column names kept for one version
-NOT_IN_PEDIGREE = "not in pedigree table"
+# contract no-group words (WeaveSuite weavesuite/contract.py NO_GROUP_WORDS, copied: KWeave does not import WeaveSuite).
+# A fish without a group gets NO_GROUP with the reason in group_reason; such fish are in no group row (N15).
+NO_GROUP_WORDS = ("", "unassigned", "not in network", "none", "NA", "not assessed")
+NO_GROUP = "unassigned"
+NOT_IN_PEDIGREE = "not in pedigree table"          # 0.4.0 word: now a group_reason, never a group value
+MEMBERSHIP_BASIS_LABEL = "panel label (not sequence-derived)"
+
+
+def is_no_group(x):
+    return x is None or (isinstance(x, float) and np.isnan(x)) or str(x).strip() in NO_GROUP_WORDS or str(x) == NOT_IN_PEDIGREE
+
+
+def check_fish_ids(ids, what="fish ids"):
+    """Refuse empty fish ids and ids with leading / trailing white space (never stripped silently, never two fish; N15)."""
+    s = pd.Series(list(ids), dtype=object).astype(str)
+    bad = s[(s != s.str.strip()) | (s.str.strip() == "")]
+    if len(bad):
+        raise ValueError(f"{what}: {bad.nunique()} fish id(s) are empty or have leading / trailing white space "
+                         f"(e.g. {bad.iloc[0]!r}); fix the input table: ids are never stripped or merged by the export")
+    return ids
+
+
+def _fish_norm(x):
+    """case-free id with zero padding of digit runs removed (CGA069 -> cga69): only to find near-identical ids."""
+    return re.sub(r"\d+", lambda m: str(int(m.group())), str(x).lower())
+
+
+def near_identical_fish(ids):
+    """Groups of distinct fish ids that differ only by case or zero padding (CGA69 / CGA069 / cga69). Ids are unchanged."""
+    u = pd.unique(pd.Series(list(ids), dtype=object).astype(str))
+    g = {}
+    for x in u:
+        g.setdefault(_fish_norm(x), []).append(x)
+    return [sorted(v) for v in g.values() if len(v) > 1]
 
 
 def clean_id(x):
@@ -101,15 +134,34 @@ def clean_id(x):
 # ---- copy key (CR-87-1 / D7): copy:<Hap>:<gene id>, the HOGweave copy key; the panel copy id goes to native_id.
 # The panel copy id is <family>|<Hap>|<gene id>|<anchor>; the anchor (contig:position) is never read.
 PANEL_COPY_ID = re.compile(r"^(?P<family>[^|]+)\|(?P<hap>[A-Za-z0-9]+)\|(?P<gene>[^|]+)\|[^|]+$")
+# copy_key column (N10): '<Hap>:<gene id>' or, for an extra copy of one gene on one haplotype, '<Hap>:<gene id>:<contig>:<start0>'.
+# Every copy: id parses under the contract (COPY_BODY '^[A-Za-z0-9]+:.+$').
+COPY_KEY_RE = re.compile(r"^(?P<hap>[A-Za-z0-9]+):(?P<gene>[^:\s;,=|]+)(:(?P<contig>[^:\s;,=|]+):(?P<start0>\d+))?$")
+UNKEYED_COPY_LEVEL = "locus"
+COPY_KEY_NOTE = ("the <gene id> of a copy key is the panel's annotation id (LiftOn LOC id) on THIS assembly (assembly_version of the "
+                 "provenance); it is not a key across genomes or annotations")
 
 
-def copy_key(native, haplotype="", gene_id=""):
-    """(key, note) of a copy feature. gene_id + haplotype columns win; else <Hap> and <gene id> of a panel copy id;
-    else the native id is kept as the key (a copy that is not a panel copy, e.g. a fixture copy) and the note says so."""
-    hap, gene = (str(haplotype or "").strip(), str(gene_id or "").strip())
-    hap = "" if hap == "nan" else hap
-    gene = "" if gene == "nan" else gene
+def _blank(x):
+    x = "" if x is None else str(x).strip()
+    return "" if x in ("nan", "NaN", "None") else x
+
+
+def copy_key(native, haplotype="", gene_id="", key=""):
+    """(key, note) of a copy feature, or (None, note) when no <Hap>:<gene id> can be given.
+    A copy_key column wins (checked against the panel id / gene_id / haplotype); then gene_id + haplotype columns; then
+    <Hap> and <gene id> of a panel copy id. A copy with none of these is not a contract copy: feature_id() exports it at
+    level locus (never as a copy: id that does not parse)."""
+    hap, gene, key = _blank(haplotype), _blank(gene_id), _blank(key)
     m = PANEL_COPY_ID.match(str(native))
+    if key:
+        k = COPY_KEY_RE.match(key)
+        if not k:
+            raise ValueError(f"copy {native!r}: copy_key {key!r} is not '<Hap>:<gene id>' or '<Hap>:<gene id>:<contig>:<start0>'")
+        for src, h, g in (("panel copy id", m.group("hap") if m else "", m.group("gene") if m else ""), ("gene_id / haplotype columns", hap, gene)):
+            if (h and h != k.group("hap")) or (g and g != k.group("gene")):
+                raise ValueError(f"copy {native!r}: copy_key {key!r} disagrees with the {src} ({h}, {g})")
+        return key, "copy key from the copy_key column" + ("; contig:start0 suffix for an extra copy of one gene on one haplotype" if k.group("contig") else "")
     if hap and gene:
         if m and (m.group("hap"), m.group("gene")) != (hap, gene):
             raise ValueError(f"copy {native!r}: gene_id / haplotype columns ({hap}, {gene}) disagree with the panel copy id")
@@ -118,56 +170,97 @@ def copy_key(native, haplotype="", gene_id=""):
         if hap and hap != m.group("hap"):
             raise ValueError(f"copy {native!r}: haplotype column {hap} disagrees with the panel copy id ({m.group('hap')})")
         return f"{m.group('hap')}:{m.group('gene')}", "copy key <Hap>:<gene id> of the panel copy id; its anchor is not read"
-    return str(native), "not a panel copy id and no gene_id / haplotype columns: the native id is the key"
+    return None, (f"copy of the engine without <Hap>:<gene id> (no panel copy id, no copy_key / gene_id + haplotype columns): exported at "
+                  f"level {UNKEYED_COPY_LEVEL}, never as a copy: id")
 
 
-def feature_id(level, native_id, haplotype="", gene_id=""):
+def feature_id(level, native_id, haplotype="", gene_id="", key=""):
     """The shared feature id '<feature_level>:<key>'. key = the native id (a target_id, a group of a level, a word class),
-    except copies: '<Hap>:<gene id>' (copy_key)."""
-    key = copy_key(native_id, haplotype, gene_id)[0] if str(level) == "copy" else native_id
-    return f"{clean_id(level)}:{clean_id(key)}"
+    except copies: '<Hap>:<gene id>' (copy_key); a copy without one is 'locus:<native id>'."""
+    if str(level) == "copy":
+        k = copy_key(native_id, haplotype, gene_id, key)[0]
+        return f"copy:{clean_id(k)}" if k else f"{UNKEYED_COPY_LEVEL}:{clean_id(native_id)}"
+    return f"{clean_id(level)}:{clean_id(native_id)}"
+
+
+def level_of(fid):
+    return str(fid).split(":", 1)[0]
 
 
 def check_ids(table, what="long table"):
     """Refuse two different (level, native id) that give one feature_id (after cleaning or copy keying; D4)."""
-    t = table[["feature_id", "feature_level", "native_id"]].astype(str).drop_duplicates()
+    t = table[["feature_id", "native_id"]].astype(str).drop_duplicates()
     bad = t[t.duplicated("feature_id", keep=False)]
     if len(bad):
         f = bad.feature_id.iloc[0]
+        extra = (" (two copies of one gene on one haplotype: give a copy_key column '<Hap>:<gene id>:<contig>:<start0>' for the extra copies; "
+                 "renaming the panel id does not change the key)" if f.startswith("copy:") else "")
         raise ValueError(f"{what}: {bad.feature_id.nunique()} feature id(s) collide; {f} is given by "
-                         + " and ".join(repr(x) for x in bad[bad.feature_id == f].native_id) + ": rename one native id")
+                         + " and ".join(repr(x) for x in bad[bad.feature_id == f].native_id) + ": rename one native id" + extra)
     return table
 
 
 def _copy_map(annotation):
-    """{native copy id: (haplotype, gene_id)} from an annotation / target table with gene_id + haplotype columns."""
-    if annotation is None or not len(annotation) or "gene_id" not in annotation:
+    """{native copy id: (haplotype, gene_id, copy_key)} from an annotation / target table with gene_id + haplotype or
+    copy_key columns."""
+    if annotation is None or not len(annotation) or not ({"gene_id", "copy_key"} & set(annotation.columns)):
         return {}
     a = annotation
     lv = a["feature_level"] if "feature_level" in a else pd.Series("copy", index=a.index)
     nat = a["native_id"] if "native_id" in a else a.get("target_id")
     if nat is None:
         return {}
-    return {n: (h, g) for n, l, h, g in zip(nat.astype(str), lv.astype(str), a.get("haplotype", pd.Series("", index=a.index)).fillna("").astype(str),
-                                            a["gene_id"].fillna("").astype(str)) if l == "copy" and g}
+    col = lambda c: a[c].fillna("").astype(str) if c in a else pd.Series("", index=a.index)
+    return {n: (h, g, k) for n, l, h, g, k in zip(nat.astype(str), lv.astype(str), col("haplotype"), col("gene_id"), col("copy_key"))
+            if l == "copy" and (_blank(g) or _blank(k))}
 
 
 def _fids(levels, natives, copy_map=None):
     cm = copy_map or {}
-    return [feature_id(l, n, *cm.get(n, ("", ""))) if l == "copy" else feature_id(l, n) for l, n in zip(levels, natives)]
+    return [feature_id(l, n, *cm.get(n, ("", "", ""))) if l == "copy" else feature_id(l, n) for l, n in zip(levels, natives)]
+
+
+LOW_REL_TOOL_STATE = "LOW_RELATIVE_TO_COHORT"
 
 
 def _quality(long):
-    """quality: MISSING for a missing row; else PASS, or the ';'-joined FLAGGED (QC flags) and GATE_FAIL / GATE_NOT_RUN."""
+    """quality: MISSING for a missing row; else PASS, or the ';'-joined FLAGGED (QC flags, or tool state
+    LOW_RELATIVE_TO_COHORT: a measured value, flagged; N13), GATE_FAIL, GATE_FAIL_MEMBER (a member of the feature failed
+    its gate) and GATE_NOT_RUN."""
     q = []
-    for st, fl, g in zip(long["state"], long["flags"].fillna("").astype(str), long["call_gate"]):
+    for st, ts, fl, g in zip(long["state"], long["tool_state"].astype(str), long["flags"].fillna("").astype(str), long["call_gate"]):
         if st != VALUE:
             q.append("MISSING")
             continue
-        parts = (["FLAGGED"] if fl else []) + (["GATE_FAIL"] if g == "FAIL" else ["GATE_NOT_RUN"] if g == "NOT_RUN" else [])
+        parts = ((["FLAGGED"] if fl or ts == LOW_REL_TOOL_STATE else [])
+                 + (["GATE_FAIL"] if g == "FAIL" else ["GATE_FAIL_MEMBER"] if g == "FAIL_MEMBER" else ["GATE_NOT_RUN"] if g == "NOT_RUN" else []))
         q.append(";".join(parts) or "PASS")
     long["quality"] = q
     return long
+
+
+def ft_value(quality, tool_state, state, flags=""):
+    """VCF FT of one cell: PASS; the contract missing state; or the ';'-joined filter words of a flagged value
+    (LOW_REL_COHORT for a LOW_RELATIVE_TO_COHORT value). Every word is declared in a ##FILTER line (FT_WORDS)."""
+    if state != VALUE:
+        return state
+    if quality == "PASS":
+        return "PASS"
+    words = [w for w in str(quality).split(";") if w]
+    if tool_state == LOW_REL_TOOL_STATE:
+        words = ["LOW_REL_COHORT"] + [w for w in words if not (w == "FLAGGED" and not _blank(flags))]
+    return ";".join(dict.fromkeys(words))
+
+
+FT_WORDS = {"PASS": "value without a flag and with a PASS gate",
+            "FLAGGED": "value with QC flags of the engine (flags column of the long table)",
+            "LOW_REL_COHORT": "measured value in tool state LOW_RELATIVE_TO_COHORT (low relative to the cohort median; a value, flagged)",
+            "GATE_FAIL": "value whose control gate FAILED (kept under gate rule flag)",
+            "GATE_FAIL_MEMBER": "value of a feature with a member whose control gate FAILED (kept under gate rule flag)",
+            "GATE_NOT_RUN": "value without a control gate run",
+            "NOT_FOUND": "contract state NOT_FOUND (no value)", "LOW_SIGNAL": "contract state LOW_SIGNAL (no value)",
+            "NOT_TESTABLE": "contract state NOT_TESTABLE (no value)", "NOT_ASSESSED": "contract state NOT_ASSESSED (no value)",
+            "NOT_CALLED": "contract state NOT_CALLED (no value)"}
 
 
 def _series(df, col, default):
@@ -180,6 +273,7 @@ def long_from_states(states: pd.DataFrame, level="word_set", estimator=None, sta
     gives the feature level and 'group' the native id; else every target is a `level` feature (default word_set).
     The result state goes to tool_state; the contract state (STATE_MAP) to state. An unknown state word stops."""
     s = states.reset_index(drop=True)
+    check_fish_ids(s["sample"], "state rows")
     lv = s["level"].astype(str) if "level" in s else pd.Series(level, index=s.index)
     nat = s["group"].astype(str) if "group" in s and "level" in s else s["target"].astype(str)
     ts = s[state_col].astype(str)
@@ -190,8 +284,9 @@ def long_from_states(states: pd.DataFrame, level="word_set", estimator=None, sta
     has = cs == VALUE
     est = s["estimator"].astype(str) if "estimator" in s else pd.Series(estimator or DEFAULT_STATE_ESTIMATOR, index=s.index)
     flags = s["state_flags"].fillna("").astype(str) if "state_flags" in s else pd.Series("", index=s.index)
+    fids = _fids(lv, nat, copy_map)
     d = pd.DataFrame(dict(
-        fish_id=s["sample"].astype(str), feature_id=_fids(lv, nat, copy_map), feature_level=lv, native_id=nat,
+        fish_id=s["sample"].astype(str), feature_id=fids, feature_level=[level_of(f) for f in fids], native_id=nat,
         value=np.where(has, s.dosage_estimate.astype(float), np.nan), value_type=VALUE_TYPE,
         unit=(s["unit"].astype(str) + " equivalents") if "unit" in s else "assembled unit equivalents", estimator=est, state=cs,
         missing_reason=np.where(has, "", ts), tool_state=ts, quality="", call_gate="NOT_RUN",
@@ -214,6 +309,7 @@ def long_from_estimates(estimates: pd.DataFrame, copy_map=None):
     coverage columns, is NOT_TESTABLE with the covered share as the reason (D3). Rows of the control hold-out and of
     shared words (level 'control' / 'shared') are left out."""
     e = estimates[~estimates.level.isin(["control", "shared"])].reset_index(drop=True)
+    check_fish_ids(e["sample"], "estimate rows")
     ts = e.status.fillna("").astype(str)
     unknown = sorted(set(ts) - set(ESTIMATE_STATUS_MAP))
     if unknown:
@@ -223,29 +319,36 @@ def long_from_estimates(estimates: pd.DataFrame, copy_map=None):
     estv = e.estimate.astype(float)
     ncov = _series(e, "n_copies_covered", np.nan).astype(float)
     nref = _series(e, "n_members_reference", np.nan).astype(float)
-    estimator = e.estimator.astype(str)
+    estimator = e.estimator.astype(str).str.strip()                          # 'copy_sum ' is copy_sum (N3)
+    over = np.isfinite(ncov) & np.isfinite(nref) & (ncov > nref)
+    if over.any():
+        r = e[over].iloc[0]
+        raise ValueError(f"estimate rows: {int(over.sum())} row(s) cover more copies than the group has (first: {r['sample']} x {r['level']}:{r['group']}, "
+                         f"{int(ncov[over].iloc[0])} of {int(nref[over].iloc[0])}): the coverage columns are wrong; the export stops")
     for i in range(len(e)):
         partial_kind = None
+        both = np.isfinite(ncov[i]) and np.isfinite(nref[i]) and nref[i] > 0
         if ts[i] == "ESTIMATED_SUBSET_OF_COPIES":
             partial_kind = "sequence subset"
-        elif estimator[i] == "copy_sum" and cs[i] == VALUE:
-            if not (np.isfinite(ncov[i]) and np.isfinite(nref[i]) and nref[i] > 0):
-                cs[i], reason[i] = "NOT_TESTABLE", ("copy_sum row without n_copies_covered / n_members_reference: the share of the group "
-                                                    f"it covers is unknown, so it is not the value of the group (tool status {ts[i]})")
-                continue
-            if ncov[i] < nref[i]:
-                partial_kind = "partial copy sum"
+        elif both and ncov[i] < nref[i] and cs[i] in (VALUE, "NOT_FOUND"):
+            # any estimator: a value or a not-found over some copies of the group is not the group's (N3)
+            partial_kind = "partial copy sum" if estimator[i] == "copy_sum" else f"{estimator[i]} over some copies"
+        elif estimator[i] == "copy_sum" and cs[i] == VALUE and not both:
+            cs[i], reason[i] = "NOT_TESTABLE", ("copy_sum row without n_copies_covered / n_members_reference: the share of the group "
+                                                f"it covers is unknown, so it is not the value of the group (tool status {ts[i]})")
+            continue
         if partial_kind:
             cs[i] = "NOT_TESTABLE"
             share = (f"{int(ncov[i])} of {int(nref[i])} copies covered (share {ncov[i] / nref[i]:.2f})"
                      if np.isfinite(ncov[i]) and np.isfinite(nref[i]) and nref[i] > 0 else "share of copies covered not given")
-            reason[i] = f"{partial_kind}: {share}; the number is the dosage of those copies, not of the group (tool status {ts[i]})"
+            reason[i] = f"{partial_kind}: {share}; the row is about those copies, not the whole group (tool status {ts[i]})"
     has = (cs == VALUE) & np.isfinite(estv)
     cs[(cs == VALUE) & ~np.isfinite(estv)] = "NOT_TESTABLE"
     reason[(cs == "NOT_TESTABLE") & (ts.map(ESTIMATE_STATUS_MAP) == VALUE) & ~np.isfinite(estv)] = "value status without a finite estimate"
     flags = e.qc_flags.fillna("").astype(str) if "qc_flags" in e else pd.Series("", index=e.index)
+    fids = _fids(e.level.astype(str), e.group.astype(str), copy_map)
     d = pd.DataFrame(dict(
-        fish_id=e["sample"].astype(str), feature_id=_fids(e.level.astype(str), e.group.astype(str), copy_map), feature_level=e.level.astype(str),
+        fish_id=e["sample"].astype(str), feature_id=fids, feature_level=[level_of(f) for f in fids],
         native_id=e.group.astype(str), value=np.where(has, estv, np.nan), value_type=VALUE_TYPE,
         unit=_series(e, "scale", "assembled unit equivalents").astype(str), estimator=estimator,
         state=cs, missing_reason=np.where(has, "", reason), tool_state=ts, quality="", call_gate="NOT_RUN",
@@ -286,25 +389,56 @@ def select_rows(long: pd.DataFrame, selection: dict = None, what="table"):
     cell); else two rows for one cell are refused with the combinations listed. Returns (rows, text of the rule used)."""
     L = long
     rule = "one row per fish x feature in the input"
+    cells = long[["fish_id", "feature_id", "feature_level", "native_id"]].drop_duplicates(["fish_id", "feature_id"])
+    fill_reason = None
     if selection:
         unknown = set(selection) - set(SELECTION_KEYS)
         if unknown:
             raise ValueError(f"selection keys {sorted(unknown)}: use {SELECTION_KEYS}")
+        used, not_used = {}, []
         for k, v in selection.items():
-            L = L[L[k].astype(str) == str(v)]
+            col = L[k].fillna("").astype(str)
+            if (col == "").all():                     # e.g. estimate rows without a policy column: the key does not apply to them
+                not_used.append(k)
+                continue
+            L = L[col == str(v)]
+            used[k] = v
         if not len(L):
             raise ValueError(f"{what}: the selection {selection} matches no row")
-        rule = "selection named by the caller: " + ", ".join(f"{k}={v}" for k, v in selection.items())
-    elif "export_default" in L and L.duplicated(["fish_id", "feature_id"]).any():
+        rule = ("selection named by the caller: " + (", ".join(f"{k}={v}" for k, v in used.items()) or "none of its keys applies")
+                + (f" (key(s) {not_used} not applied: the {what} have no value in that column)" if not_used else ""))
+        fill_reason = "no row for the selected combination (" + ", ".join(f"{k}={v}" for k, v in used.items()) + ")"
+    elif "export_default" in L and (L.export_default != "").any():
         y = L.export_default == "yes"
         n_yes = y.groupby([L.fish_id, L.feature_id]).sum()
-        wrong = n_yes[n_yes != 1]
+        wrong = n_yes[n_yes > 1]
         if len(wrong):
             (f, fid), n = next(iter(wrong.items()))
             raise ValueError(f"{what}: export_default = yes must mark exactly one combination per fish x feature; "
-                             f"{len(wrong)} cell(s) do not (first: {f} x {fid} has {int(n)})")
+                             f"{len(wrong)} cell(s) have more than one (first: {f} x {fid} has {int(n)})")
         L = L[y]
-        rule = "the combination marked export_default = yes in the input"
+        rule = "the combination marked export_default = yes in the input; a cell without a 'yes' row is NOT_ASSESSED"
+        fill_reason = "no row marked export_default = yes"
+    n_filled = 0
+    if fill_reason is not None:
+        # N2: a selection never drops a cell silently: a fish x feature of the input without a row of the chosen
+        # combination gets a NOT_ASSESSED row with the reason (counted in the manifest and the header)
+        kept = set(zip(L.fish_id, L.feature_id))
+        miss = cells[[(f, x) not in kept for f, x in zip(cells.fish_id, cells.feature_id)]]
+        n_filled = len(miss)
+        if n_filled:
+            fill = pd.DataFrame({c: [np.nan] * n_filled if c in ("value", "upper_bound_95", "estimate_before_state", "n_copies_covered",
+                                                                 "n_copies_reference", "control_depth") else [""] * n_filled for c in LONG_COLUMNS})
+            for c in ("fish_id", "feature_id", "feature_level", "native_id"):
+                fill[c] = miss[c].to_numpy()
+            fill["value_type"], fill["unit"], fill["state"], fill["missing_reason"] = VALUE_TYPE, "", "NOT_ASSESSED", fill_reason
+            fill["tool_state"], fill["quality"], fill["call_gate"], fill["source_tool"] = "NO_ROW_FOR_SELECTED_COMBINATION", "MISSING", "NOT_RUN", SOURCE_TOOL
+            for k in SELECTION_KEYS:
+                fill[k] = str((selection or {}).get(k, ""))
+            fill["estimator"] = fill["estimator"].replace("", "none")
+            L = pd.concat([L, fill], ignore_index=True)
+    L.attrs["n_cells_not_assessed_by_selection"] = n_filled
+    L.attrs["fill_reason"] = fill_reason or ""
     dup = L[L.duplicated(["fish_id", "feature_id"], keep=False)]
     if len(dup):
         f, fid = dup.fish_id.iloc[0], dup.feature_id.iloc[0]
@@ -314,7 +448,9 @@ def select_rows(long: pd.DataFrame, selection: dict = None, what="table"):
                                                              for r in combos.itertuples()) +
                          "). Name the combination (selection=dict(policy=..., estimator=..., control_set=...); CLI --policy / --estimator / "
                          "--control-set) or mark one combination per cell export_default = yes; input order never decides")
-    return L.drop(columns=["export_default"], errors="ignore").reset_index(drop=True), rule
+    out = L.drop(columns=["export_default"], errors="ignore").reset_index(drop=True)
+    out.attrs.update(n_cells_not_assessed_by_selection=n_filled, fill_reason=fill_reason or "")
+    return out, rule
 
 
 def _combination_in_estimator(long):
@@ -327,71 +463,197 @@ def _combination_in_estimator(long):
 
 
 # ------------------------------------------------------------------------------------------------ control gate (D5)
-GATE_VALUES = ("PASS", "PASS_ALLOWED_NOT_TESTED", "FAIL", "NOT_RUN")
-GATE_RULES = {"withhold_failed": "a value of a target whose call gate FAILED is withheld (state NOT_TESTABLE, reason = the failed controls, "
-                                 "number kept in estimate_before_state); a value without a gate run is kept with quality GATE_NOT_RUN",
-              "flag": "every value is kept; quality GATE_FAIL / GATE_NOT_RUN marks a value whose gate failed or was not run",
-              "withhold_not_pass": "only values of a PASS gate are kept; FAIL and NOT_RUN are withheld (state NOT_TESTABLE)"}
+GATE_VALUES = ("PASS", "PASS_ALLOWED_NOT_TESTED", "FAIL", "FAIL_MEMBER", "NOT_RUN")
+GATE_RANK = {"FAIL": 0, "PASS_ALLOWED_NOT_TESTED": 1, "PASS": 2}           # lowest wins when two gate rows hold for one cell (N5)
+GATE_RULES = {"withhold_failed": "a value whose call gate FAILED, or of a feature with a member whose gate FAILED (FAIL_MEMBER), is withheld "
+                                 "(state NOT_TESTABLE, reason = the failed controls, number kept in estimate_before_state); a value without a "
+                                 "gate run is kept with quality GATE_NOT_RUN",
+              "flag": "every value is kept; quality GATE_FAIL / GATE_FAIL_MEMBER / GATE_NOT_RUN marks a value whose gate (or a member's gate) "
+                      "failed or was not run; group_summary / fixed_differences use only values of a PASS gate or no gate run",
+              "withhold_not_pass": "only values of a PASS gate are kept; FAIL, FAIL_MEMBER and NOT_RUN are withheld (state NOT_TESTABLE)"}
+GATE_WITHHOLD = {"withhold_failed": ("FAIL", "FAIL_MEMBER"), "flag": (), "withhold_not_pass": ("FAIL", "FAIL_MEMBER", "NOT_RUN")}
 DEFAULT_GATE_RULE = "withhold_failed"
+# vocabularies of nkmer/gate.py gate_table (N4): an unknown word, or a row whose two columns disagree, stops the export
+GATE_STATE_VOCAB = ("PASS", "PASS_REPORTED", "ALLOWED_NOT_TESTED", "FAIL_MISSING", "FAIL_NOT_TESTED", "FAIL_RULE")
+CALL_GATE_VOCAB = ("PASS", "FAIL")
 _GATE_STATE_FAIL = ("FAIL_MISSING", "FAIL_NOT_TESTED", "FAIL_RULE")
+# columns that tie a gate table to a run (N5): compared with the export's own values when the gate table carries them
+GATE_BIND_COLUMNS = ("assembly_version", "panel_reference_sha256", "panel_version", "panel_md5", "run_id", "count_store_md5")
+GATE_NOT_BOUND = "NOT_BOUND"                       # gate.py: a ledger without a reference binding (its call_gate is FAIL)
+GATE_PRECEDENCE_FISH = "fish_specific_over_all"    # declared in a `precedence` column of a fish-specific gate row
 
 
-def gate_per_target(gate):
-    """Gate rows (gate.gate_table output concatenated over calls: sample, target, control_id, gate_state, call_gate,
-    allowed_not_tested_reason; or a short table sample, target, call_gate) -> one row per (sample, target): call_gate in
-    GATE_VALUES and gate_note (failed controls, allow-listed NOT_TESTED controls). sample '' = every fish."""
+def read_gate(gate):
     if gate is None:
         return None
-    g = gate.copy() if isinstance(gate, pd.DataFrame) else pd.read_csv(gate, sep="\t", comment="#", dtype=str, keep_default_na=False)
+    return gate.copy() if isinstance(gate, pd.DataFrame) else pd.read_csv(gate, sep="\t", comment="#", dtype=str, keep_default_na=False)
+
+
+def gate_per_target(gate, binding=None):
+    """Gate rows (gate.gate_table output concatenated over calls: sample, target, control_id, gate_state, call_gate,
+    allowed_not_tested_reason, assembly_version; or a short table sample, target, call_gate) -> one row per (sample,
+    target): call_gate in PASS / PASS_ALLOWED_NOT_TESTED / FAIL and gate_note. sample '' = every fish.
+    Checks (N4, N5): call_gate in CALL_GATE_VOCAB and gate_state in GATE_STATE_VOCAB; a row with a FAIL_* gate_state and
+    call_gate PASS, or one (sample, target) with PASS and FAIL rows, is refused; every GATE_BIND_COLUMNS column the gate
+    table carries is compared with binding[column] (the export's value): a different or missing value is refused
+    (NOT_BOUND rows are FAIL rows of gate.py and are not compared). Returns (table, binding report)."""
+    g = read_gate(gate)
+    if g is None:
+        return None, {}
     if "target" not in g or "call_gate" not in g:
         raise ValueError("gate table needs the columns target and call_gate (gate.gate_table output)")
     g["sample"] = g["sample"].fillna("").astype(str) if "sample" in g else ""
-    bad = sorted(set(g.call_gate.astype(str)) - {"PASS", "FAIL"})
+    g["call_gate"] = g["call_gate"].fillna("").astype(str)
+    bad = sorted(set(g.call_gate) - set(CALL_GATE_VOCAB))
     if bad:
-        raise ValueError(f"gate table: call_gate values {bad} are not PASS / FAIL")
+        raise ValueError(f"gate table: call_gate values {bad} are not in {CALL_GATE_VOCAB} (exact words): the export stops")
+    if "gate_state" in g:
+        g["gate_state"] = g["gate_state"].fillna("").astype(str)
+        bad = sorted(set(g.gate_state) - set(GATE_STATE_VOCAB))
+        if bad:
+            raise ValueError(f"gate table: gate_state values {bad} are not in the gate.py vocabulary {GATE_STATE_VOCAB}: the export stops")
+        dis = g[g.gate_state.isin(_GATE_STATE_FAIL) & (g.call_gate == "PASS")]
+        if len(dis):
+            r = dis.iloc[0]
+            raise ValueError(f"gate table: {len(dis)} row(s) have a failed gate_state and call_gate PASS (first: sample {r['sample']!r} target "
+                             f"{r['target']!r} {r.get('control_id', '')} {r['gate_state']}): the two columns disagree; the export stops")
+    mixed = g.groupby(["sample", "target"]).call_gate.nunique()
+    if (mixed > 1).any():
+        s, t = mixed[mixed > 1].index[0]
+        raise ValueError(f"gate table: sample {s!r} target {t!r} has PASS and FAIL call_gate rows (one call has one call_gate): the export stops")
+    # ---- binding to the run (N5)
+    binding = {k: _blank(v) for k, v in (binding or {}).items()}
+    report = {}
+    for c in GATE_BIND_COLUMNS:
+        if c not in g:
+            report[c] = "not in the gate table: not compared"
+            continue
+        vals = sorted(set(g[c].fillna("").astype(str)) - {GATE_NOT_BOUND})
+        mine = binding.get(c, "")
+        if vals and not mine:
+            raise ValueError(f"gate table carries {c} {vals} but the export has none: give it (e.g. --assembly-version / the panel's values) "
+                             "so the gate is compared with the run; the export stops")
+        wrong = [v for v in vals if v != mine]
+        if wrong:
+            raise ValueError(f"gate table is bound to {c} {wrong}, the export to {mine!r}: the gate is of another run; the export stops")
+        report[c] = f"equal ({mine})" if vals else "only NOT_BOUND rows (their call_gate is FAIL)"
     rows = []
     for (s, t), d in g.groupby(["sample", "target"], sort=False):
         fail = (d.call_gate == "FAIL").any()
-        gs = d["gate_state"].astype(str) if "gate_state" in d else pd.Series("", index=d.index)
+        gs = d["gate_state"] if "gate_state" in d else pd.Series("", index=d.index)
         cid = d["control_id"].astype(str) if "control_id" in d else pd.Series("", index=d.index)
         why = d["allowed_not_tested_reason"].astype(str) if "allowed_not_tested_reason" in d else pd.Series("", index=d.index)
         failed = [f"{c} {x}" for c, x in zip(cid, gs) if x in _GATE_STATE_FAIL]
         allowed = [f"{c} ALLOWED_NOT_TESTED ({w})" for c, x, w in zip(cid, gs, why) if x == "ALLOWED_NOT_TESTED"]
+        not_bound = "assembly_version" in d and (d["assembly_version"].astype(str) == GATE_NOT_BOUND).any()
         state = "FAIL" if fail else ("PASS_ALLOWED_NOT_TESTED" if allowed else "PASS")
-        note = "; ".join((["failed: " + ", ".join(failed)] if failed else (["failed: reference binding or another ledger failure"] if fail else []))
+        note = "; ".join((["failed: " + ", ".join(failed)] if failed else
+                          (["failed: reference not bound (REFERENCE_NOT_BOUND)" if not_bound else "failed: reference binding or another ledger failure"]
+                           if fail else []))
                          + (["allow-listed: " + "; ".join(allowed)] if allowed else []))
-        rows.append(dict(sample=s, target=t, call_gate=state, gate_note=note, allowed="; ".join(allowed)))
-    return pd.DataFrame(rows)
+        prec = "; ".join(sorted(set(d["precedence"].fillna("").astype(str)) - {""})) if "precedence" in d else ""
+        if prec and prec != GATE_PRECEDENCE_FISH:
+            raise ValueError(f"gate table: precedence {prec!r} (sample {s!r}, target {t!r}): only {GATE_PRECEDENCE_FISH!r} is defined")
+        if prec and not s:
+            raise ValueError(f"gate table: precedence {prec!r} on an all-fish row (target {t!r}); it belongs on a fish-specific row")
+        rows.append(dict(sample=s, target=t, call_gate=state, gate_note=note, allowed="; ".join(allowed), precedence=prec))
+    return pd.DataFrame(rows), report
 
 
-def apply_gate(long: pd.DataFrame, gate=None, rule=DEFAULT_GATE_RULE):
+def ancestors(long: pd.DataFrame, annotation: pd.DataFrame = None):
+    """{feature_id: [parent, grandparent, ...]} from parent_feature_id of the annotation and, for a panel copy id
+    <family>|<Hap>|<gene>|<anchor> without an annotation parent, family:<family>. Used to carry a member's gate FAIL to
+    the features whose value includes it (N6)."""
+    par = {}
+    if annotation is not None and len(annotation) and "parent_feature_id" in annotation:
+        a = annotation
+        if "feature_id" not in a:
+            a = a.assign(feature_id=_fids(a.feature_level.astype(str), a.native_id.astype(str), _copy_map(a)))
+        for f, p in zip(a.feature_id.astype(str), a.parent_feature_id.fillna("").astype(str)):
+            if p and p != f:
+                par.setdefault(f, p)
+    for f, n in zip(long.feature_id, long.native_id):
+        m = PANEL_COPY_ID.match(str(n))
+        if f not in par and m and level_of(f) in ("copy", UNKEYED_COPY_LEVEL):
+            par[f] = feature_id("family", m.group("family"))
+    out = {}
+    for f in pd.unique(long.feature_id):
+        chain, x = [], f
+        while x in par and par[x] not in chain and len(chain) < 50:
+            x = par[x]
+            chain.append(x)
+        out[f] = chain
+    return out
+
+
+def apply_gate(long: pd.DataFrame, gate=None, rule=DEFAULT_GATE_RULE, binding=None, annotation=None):
     """Set call_gate per row from the gate (matched on fish x native id or feature id; a gate row with sample '' holds for
-    every fish) and apply the rule (GATE_RULES). Returns (long, summary dict)."""
+    every fish; when a fish row and an all-fish row hold for one cell the LOWEST wins unless the fish row declares
+    precedence fish_specific_over_all), carry a member's FAIL to every parent feature of that fish (call_gate
+    FAIL_MEMBER, N6) and apply the rule (GATE_RULES). Returns (long, summary dict)."""
     if rule not in GATE_RULES:
         raise ValueError(f"gate rule {rule!r}: one of {sorted(GATE_RULES)}")
     L = long.copy()
-    gp = gate_per_target(gate)
+    gp, bind_report = gate_per_target(gate, binding)
     cg, note = ["NOT_RUN"] * len(L), [""] * len(L)
-    allowed = {}
+    allowed, lowest_used, matched_targets = {}, 0, set()
     if gp is not None:
         idx = {(r.sample, r.target): r for r in gp.itertuples()}
         for i, (f, n, fid) in enumerate(zip(L.fish_id, L.native_id, L.feature_id)):
-            r = idx.get((f, n)) or idx.get((f, fid)) or idx.get(("", n)) or idx.get(("", fid))
+            rf = idx.get((f, n)) or idx.get((f, fid))
+            ra = idx.get(("", n)) or idx.get(("", fid))
+            if rf is not None and ra is not None and rf.precedence != GATE_PRECEDENCE_FISH:
+                r = rf if GATE_RANK[rf.call_gate] <= GATE_RANK[ra.call_gate] else ra
+                if rf.call_gate != ra.call_gate:
+                    lowest_used += 1
+                nt = r.gate_note + f" (fish row {rf.call_gate}, all-fish row {ra.call_gate}: the lowest holds)"
+            else:
+                r = rf if rf is not None else ra
+                nt = r.gate_note if r is not None else ""
             if r is not None:
-                cg[i], note[i] = r.call_gate, r.gate_note
+                cg[i], note[i] = r.call_gate, nt
+                matched_targets.add((r.sample, r.target))
                 if r.allowed:
                     allowed.setdefault(r.allowed, set()).add(n)
     L["call_gate"] = cg
-    withhold = {"withhold_failed": ("FAIL",), "flag": (), "withhold_not_pass": ("FAIL", "NOT_RUN")}[rule]
+    # ---- a member FAIL reaches its parents (N6)
+    anc = ancestors(L, annotation)
+    n_member = 0
+    if (L.call_gate == "FAIL").any():
+        for f, d in L.groupby("fish_id", sort=False):
+            members = {}
+            for fid, g in zip(d.feature_id, d.call_gate):
+                for p in anc.get(fid, []):
+                    members.setdefault(p, []).append((fid, g))
+            for i, fid, g in zip(d.index, d.feature_id, d.call_gate):
+                mem = members.get(fid, [])
+                failed = [m for m, x in mem if x == "FAIL"]
+                if failed and g != "FAIL":
+                    L.at[i, "call_gate"] = "FAIL_MEMBER"
+                    note[L.index.get_loc(i)] = (f"member gate FAIL: {len(failed)} of {len(mem)} members ({', '.join(failed[:5])}"
+                                                + (" ..." if len(failed) > 5 else "") + ")")
+                    n_member += 1
+    withhold = GATE_WITHHOLD[rule]
     w = (L.state == VALUE) & L.call_gate.isin(withhold)
     L.loc[w, "value"] = np.nan
     L.loc[w, "state"] = "NOT_TESTABLE"
-    L.loc[w, "missing_reason"] = [f"call gate {g}" + (f": {t}" if t else "") + f" (rule {rule}; tool state {s})"
+    L.loc[w, "missing_reason"] = [(t if g == "FAIL_MEMBER" else f"call gate {g}" + (f": {t}" if t else "")) + f" (rule {rule}; tool state {s})"
                                   for g, t, s in zip(L.call_gate[w], np.asarray(note, dtype=object)[w.to_numpy()], L.tool_state[w])]
     L = _quality(L)
     summ = dict(rule=rule, rule_text=GATE_RULES[rule], gate_given=gp is not None,
                 rows_per_call_gate={k: int(v) for k, v in L.call_gate.value_counts().items()}, values_withheld=int(w.sum()),
-                allowed_not_tested={k: sorted(v) for k, v in allowed.items()})
+                rows_fail_member=n_member, cells_where_lowest_of_two_gate_rows_held=lowest_used,
+                allowed_not_tested={k: sorted(v) for k, v in allowed.items()}, binding=bind_report)
+    if gp is not None:
+        fish = set(L.fish_id)
+        gate_fish = sorted(set(gp["sample"]) - {""})
+        summ["gate_fish_not_in_export"] = sorted(set(gate_fish) - fish)
+        gated = set(L.fish_id[L.call_gate != "NOT_RUN"])
+        summ["export_fish_without_gate_row"] = sorted(fish - gated)
+        summ["gate_rows_matching_no_feature"] = sorted(f"{s or '(all fish)'} x {t}" for s, t in zip(gp["sample"], gp["target"])
+                                                       if (s, t) not in matched_targets)
+        for k in ("gate_fish_not_in_export", "export_fish_without_gate_row", "gate_rows_matching_no_feature"):
+            summ["n_" + k] = len(summ[k])
     return L, summ
 
 
@@ -413,7 +675,7 @@ def annotation_from_targets(targets, levels=None):
         targets = pd.DataFrame(rows)
     t = targets[~targets.target_type.isin(["control", "negative", "context"])].copy() if "target_type" in targets else targets.copy()
     fixed = {"target_id", "target_type", "target_class", "contig", "start0", "end", "strand", "seq_id", "hypothetical", "k_role", "estimator",
-             "note", "haplotype", "context_of", "no_copy_matching", "gene_id"}
+             "note", "haplotype", "context_of", "no_copy_matching", "gene_id", "copy_key"}
     levels = [l for l in (levels or [c for c in t.columns if c not in fixed])]
     finest = levels[-1] if levels else "copy"
     coarse = [l for l in levels if l != finest]
@@ -424,12 +686,15 @@ def annotation_from_targets(targets, levels=None):
         has = bool(d.get("contig")) and pd.notna(d.get("start0")) and int(d.get("start0", -1)) >= 0
         par = next((feature_id(l, d[l]) for l in reversed(coarse) if d.get(l)), "")
         nat = d.get(finest) or d["target_id"]
-        hap, gene = d.get("haplotype", "") or "", d.get("gene_id", "") or ""
-        row = dict(feature_id=feature_id(finest, nat, hap, gene), feature_level=finest, native_id=nat,
+        hap, gene, ck = d.get("haplotype", "") or "", d.get("gene_id", "") or "", d.get("copy_key", "") or ""
+        fid = feature_id(finest, nat, hap, gene, ck)
+        row = dict(feature_id=fid, feature_level=level_of(fid), native_id=nat,
                    contig=d["contig"] if has else "", start0=int(d["start0"]) if has else np.nan, end=int(d["end"]) if has else np.nan,
                    strand=d.get("strand", ""), haplotype=hap, n_contigs=1 if has else 0, parent_feature_id=par)
         if gene:
             row["gene_id"] = gene
+        if ck:
+            row["copy_key"] = ck
         row.update({link(l): d[l] for l in coarse if link(l) in LINK_COLUMNS and d.get(l)})
         out.append(row)
     for i, l in enumerate(coarse):
@@ -480,23 +745,33 @@ def annotation_table(long: pd.DataFrame, annotation: pd.DataFrame = None, k=31, 
     return f[list(ANNOTATION_COLUMNS) + extra]
 
 
-def crosswalk(long: pd.DataFrame, ann: pd.DataFrame = None):
-    """feature_id -> KWeave native id (contract crosswalk columns: feature_id, tool, native_id, native_table, note)."""
+def crosswalk(long: pd.DataFrame, ann: pd.DataFrame = None, copy_map=None):
+    """feature_id -> KWeave native id (contract crosswalk columns: feature_id, tool, native_id, native_table, note).
+    The note of a copy says where its key came from (copy_map: the gene_id / haplotype / copy_key columns; N9) and that
+    the gene id is the panel's annotation id of this assembly (N11)."""
     t = long[["feature_id", "feature_level", "native_id"]].drop_duplicates()
     if ann is not None and len(ann):
         t = pd.concat([t, ann[["feature_id", "feature_level", "native_id"]]], ignore_index=True).drop_duplicates()
-    note = [copy_key(n)[1] if l == "copy" else "native id of the engine (target, group of a level, or word class)"
-            for l, n in zip(t.feature_level, t.native_id)]
+    cm = copy_map or {}
+    note = []
+    for f, n in zip(t.feature_id, t.native_id):
+        if level_of(f) == "copy":
+            note.append(copy_key(n, *cm.get(str(n), ("", "", "")))[1] + "; " + COPY_KEY_NOTE)
+        elif level_of(f) == UNKEYED_COPY_LEVEL:
+            note.append("native id of the engine (a locus target, or a copy without <Hap>:<gene id>, which is exported at level locus)")
+        else:
+            note.append("native id of the engine (target, group of a level, or word class)")
     return pd.DataFrame(dict(feature_id=t.feature_id, tool=SOURCE_TOOL, native_id=t.native_id, native_table="dosage_long.tsv / feature_annotation.tsv",
                              note=note)).reset_index(drop=True)
 
 
 # ------------------------------------------------------------------------------------------------ fish side
 def covariates(long: pd.DataFrame, pedigree=None, states: pd.DataFrame = None):
-    """Per fish: family, cc, population (read by name from the BroodLink covariates / pedigree table; 'not in pedigree
-    table' when the fish or the column is not there), the 0.4.0 alias columns broodstock_family / network_component
-    (copies, kept for one version), control_depth, n_controls, sample checks of the caller, and the number of features
-    per tool state / with a value. One row per fish of the long table."""
+    """Per fish: family, cc, population (read by name from the BroodLink covariates / pedigree table), group_reason, the
+    0.4.0 alias columns broodstock_family / network_component (copies, kept for one version), control_depth, n_controls,
+    sample checks of the caller, and the number of features per tool state / with a value. One row per fish of the long
+    table. A fish or a column that is not in the pedigree table gets the contract no-group word 'unassigned' (N15) and
+    the reason in group_reason (e.g. 'family: not in pedigree table'); such fish are in no group row."""
     ped = read_pedigree(pedigree)
     c = long.groupby("fish_id", sort=False).agg(n_features=("feature_id", "size"), n_features_with_value=("value", lambda x: int(x.notna().sum())),
                                                 control_depth=("control_depth", "median")).reset_index()
@@ -508,15 +783,31 @@ def covariates(long: pd.DataFrame, pedigree=None, states: pd.DataFrame = None):
         if keep:
             c = c.merge(states.groupby("sample")[keep].first().reset_index().rename(columns={"sample": "fish_id"}), on="fish_id", how="left")
     cols = list(FISH_COLUMNS)
+    in_ped = pd.Series(False, index=c.index)
     if ped is not None:
         extra = [x for x in ("father_id", "mother_id", "sex") if x in ped]
         c = c.merge(ped[["sample"] + cols + extra].rename(columns={"sample": "fish_id"}), on="fish_id", how="left")
+        in_ped = c.fish_id.isin(set(ped["sample"]))
+    why = [[] for _ in range(len(c))]
     for x in cols:
-        c[x] = (c[x] if x in c else pd.Series(np.nan, index=c.index)).fillna(NOT_IN_PEDIGREE).astype(str)
+        v = c[x] if x in c else pd.Series(np.nan, index=c.index)
+        out = []
+        for i, (val, ip) in enumerate(zip(v, in_ped)):
+            if not is_no_group(val):
+                out.append(str(val))
+                continue
+            why[i].append(f"{x}: " + ("no pedigree table given" if ped is None else NOT_IN_PEDIGREE if not ip
+                                      else "empty in the pedigree table" if is_no_group(val) and (pd.isna(val) or str(val).strip() == "")
+                                      else f"no-group word {str(val)!r} in the pedigree table"))
+            out.append(NO_GROUP)
+        c[x] = out
+    c["group_reason"] = ["; ".join(w) for w in why]
     for old, new in FISH_ALIASES.items():
         c[old] = c[new]
-    front = ["fish_id"] + cols + list(FISH_ALIASES)
-    return c[front + [x for x in c.columns if x not in front]]
+    front = ["fish_id"] + cols + ["group_reason"] + list(FISH_ALIASES)
+    c = c[front + [x for x in c.columns if x not in front]]
+    c.attrs["fish_not_in_pedigree"] = sorted(c.fish_id[~in_ped]) if ped is not None else []
+    return c
 
 
 def write_fam(cov: pd.DataFrame, path):
@@ -524,32 +815,50 @@ def write_fam(cov: pd.DataFrame, path):
     (0 unless the pedigree table has father_id / mother_id), sex (0 unless given), phenotype -9."""
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for r in cov.itertuples():
-            fam = r.family if r.family != NOT_IN_PEDIGREE else r.fish_id
+            fam = r.fish_id if is_no_group(r.family) else r.family
             g = lambda n: (str(getattr(r, n)) if hasattr(r, n) and pd.notna(getattr(r, n)) and str(getattr(r, n)) else "0")
             fh.write(" ".join([clean_id(fam), clean_id(r.fish_id), g("father_id"), g("mother_id"), g("sex"), "-9"]) + "\n")
     return path
 
 
 # ------------------------------------------------------------------------------------------------ groups
-def group_summary(long: pd.DataFrame, cov: pd.DataFrame, by=FISH_COLUMNS):
-    """Per feature x group, for every grouping of `by` and for all fish (group_type 'all'): n fish, n with a value, n per
-    tool state, share in the found class (contract VALUE) and in the not-found class (contract NOT_FOUND) among the tested
-    fish, dosage n / mean / median / min / max / sd over the fish with a value. Descriptive."""
+def gate_excluded(call_gate, rule=DEFAULT_GATE_RULE):
+    """Rows the group files do not use under a gate rule (N7): a FAIL or FAIL_MEMBER gate under every rule, and NOT_RUN
+    under withhold_not_pass."""
+    return pd.Series(call_gate).isin(set(GATE_WITHHOLD[rule]) | {"FAIL", "FAIL_MEMBER"}).to_numpy()
+
+
+def group_summary(long: pd.DataFrame, cov: pd.DataFrame, by=FISH_COLUMNS, gate_rule=DEFAULT_GATE_RULE):
+    """Per feature x group, for every grouping of `by` and for all fish (group_type 'all'): n fish, n used / n withheld
+    by the gate rule (N7: rows of a FAIL / FAIL_MEMBER gate, and NOT_RUN under withhold_not_pass, are not used), n with a
+    value, n per tool state, share in the found class (contract VALUE) and in the not-found class (contract NOT_FOUND)
+    among the tested fish, dosage n / mean / median / min / max / sd over the used fish with a value. Fish without a
+    group (contract no-group words) are in group 'all fish' only. Descriptive."""
     by = [FISH_ALIASES.get(b, b) for b in by]
     cov = cov.copy()
     for old, new in FISH_ALIASES.items():                    # a 0.4.0 covariate table (old names only) still groups, for one version
         if old in cov and new not in cov:
             cov[new] = cov[old]
+        elif old in cov and new in cov:
+            a, b_ = cov[new].fillna("").astype(str), cov[old].fillna("").astype(str)
+            if (a != b_).any():
+                i = int(np.argmax((a != b_).to_numpy()))
+                raise ValueError(f"covariate table has {new!r} and {old!r} with different values (first: fish {cov.fish_id.iloc[i]!r}: "
+                                 f"{a.iloc[i]!r} vs {b_.iloc[i]!r}): two names for one attribute must agree (N14)")
     L = long.merge(cov[["fish_id"] + [b for b in by if b in cov]], on="fish_id", how="left")
     L["all"] = "all fish"
+    L["_excl"] = gate_excluded(L.call_gate, gate_rule) if "call_gate" in L else False
     rows = []
     for b in ["all"] + [x for x in by if x in L]:
-        for (fid, g), d in L.groupby(["feature_id", b], sort=False):
+        for (fid, g), d0 in L.groupby(["feature_id", b], sort=False):
+            if b != "all" and is_no_group(g):
+                continue
+            d = d0[~d0._excl]
             v = d.value.dropna().to_numpy(float)
             n_nf, n_val = int((d.state == "NOT_FOUND").sum()), int(d.value.notna().sum())
             tested = n_nf + n_val
-            row = dict(feature_id=fid, feature_level=d.feature_level.iloc[0], group_type=b, group=g, n_fish=len(d), n_with_value=n_val,
-                       n_not_found_class=n_nf, n_tested=tested,
+            row = dict(feature_id=fid, feature_level=d0.feature_level.iloc[0], group_type=b, group=g, n_fish=len(d0), n_used=len(d),
+                       n_withheld_by_gate=int(d0._excl.sum()), n_with_value=n_val, n_not_found_class=n_nf, n_tested=tested,
                        share_found_class=n_val / tested if tested else np.nan, share_not_found_class=n_nf / tested if tested else np.nan,
                        dosage_mean=float(v.mean()) if v.size else np.nan, dosage_median=float(np.median(v)) if v.size else np.nan,
                        dosage_min=float(v.min()) if v.size else np.nan, dosage_max=float(v.max()) if v.size else np.nan,
@@ -558,7 +867,7 @@ def group_summary(long: pd.DataFrame, cov: pd.DataFrame, by=FISH_COLUMNS):
                 row[f"n_{s}"] = int(k_)
             rows.append(row)
     out = pd.DataFrame(rows)
-    ncols = [c for c in out.columns if c.startswith("n_") and c not in ("n_fish", "n_with_value", "n_not_found_class", "n_tested")]
+    ncols = [c for c in out.columns if c.startswith("n_") and c not in ("n_fish", "n_used", "n_withheld_by_gate", "n_with_value", "n_not_found_class", "n_tested")]
     out[ncols] = out[ncols].fillna(0).astype(int)
     return out
 
@@ -573,7 +882,7 @@ def fixed_differences(summary: pd.DataFrame, min_fish=3, dosage_ranges=False):
     rows = []
     S = summary[summary.group_type != "all"]
     for (fid, gt), d in S.groupby(["feature_id", "group_type"], sort=False):
-        d = d[d.group != NOT_IN_PEDIGREE]
+        d = d[[not is_no_group(x) for x in d.group]]
         recs = d.to_dict("records")
         for i, a in enumerate(recs):
             for b in recs[i + 1:]:
@@ -597,7 +906,8 @@ def _fmt(x, nd=4):
     return "." if x is None or (isinstance(x, float) and not np.isfinite(x)) else (f"{x:.{nd}g}" if isinstance(x, float) else str(x))
 
 
-def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_lengths: dict = None, version="", header_lines=()):
+def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_lengths: dict = None, version="", header_lines=(),
+              membership_basis=MEMBERSHIP_BASIS_LABEL):
     """VCF 4.3, one record per feature that has coordinates on one contig (POS = start0 + 1, INFO END = end; REF N,
     ALT <KDOS>). FORMAT GT:VAL:UB:ST:EST:FT (CR-ALL-6 / CR-87-10): GT = ./. (no genotype is invented from a dosage);
     VAL = dosage estimate ('.' in a missing state, never 0); UB = one-sided 95 % upper bound of not-found rows;
@@ -617,7 +927,7 @@ def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_len
     a = a.assign(_o=a.contig.map(order).fillna(len(order))).sort_values(["_o", "contig", "start0", "end"])
     cell = {}
     for r in long.itertuples():
-        ft = "PASS" if r.quality == "PASS" else (r.state if r.state != VALUE else r.quality)
+        ft = ft_value(r.quality, r.tool_state, r.state, r.flags)
         cell[(r.feature_id, r.fish_id)] = ":".join(["./.", _fmt(float(r.value)) if pd.notna(r.value) else ".",
                                                     _fmt(float(r.upper_bound_95)) if pd.notna(r.upper_bound_95) else ".",
                                                     clean_id(r.tool_state) or ".", re.sub(r"[^A-Za-z0-9_.+|=-]", "_", r.estimator) or ".",
@@ -640,15 +950,18 @@ def write_vcf(long: pd.DataFrame, ann: pd.DataFrame, path, fish=None, contig_len
         fh.write('##INFO=<ID=NS,Number=1,Type=Integer,Description="Fish with a value">\n')
         fh.write('##INFO=<ID=PARENT,Number=1,Type=String,Description="feature_id of the next coarser level">\n')
         for c in link:
-            fh.write(f'##INFO=<ID={c.upper()},Number=1,Type=String,Description="{c} of the feature (feature annotation)">\n')
+            extra = f"; membership_basis={membership_basis}" if c == "gene_family" else ""
+            fh.write(f'##INFO=<ID={c.upper()},Number=1,Type=String,Description="{c} of the feature (feature annotation){extra}">\n')
+        for w, txt in FT_WORDS.items():
+            fh.write(f'##FILTER=<ID={w},Description="FORMAT FT word: {txt}">\n')
         fh.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Always ./.: no genotype is called from a k-mer dosage">\n')
-        fh.write('##FORMAT=<ID=VAL,Number=1,Type=Float,Description="k-mer dosage estimate (assembled-unit equivalents; not an allele dosage, not bounded by 2); '
-                 'missing in every state other than VALUE">\n')
+        fh.write('##FORMAT=<ID=VAL,Number=1,Type=Float,Description="k-mer dosage estimate in assembled-unit equivalents; not a copy number, not an allele '
+                 'dosage, not bounded by 2; missing in every state other than VALUE">\n')
         fh.write('##FORMAT=<ID=UB,Number=1,Type=Float,Description="One-sided 95 % upper bound of the dosage for rows in a not-found state">\n')
         fh.write('##FORMAT=<ID=ST,Number=1,Type=String,Description="KWeave state of the row (tool_state of the long table)">\n')
         fh.write('##FORMAT=<ID=EST,Number=1,Type=String,Description="Estimator, with |policy= and |control_set= when given">\n')
-        fh.write('##FORMAT=<ID=FT,Number=1,Type=String,Description="PASS; the contract missing state of a missing row; or the quality of a flagged value '
-                 '(FLAGGED, GATE_FAIL, GATE_NOT_RUN)">\n')
+        fh.write('##FORMAT=<ID=FT,Number=1,Type=String,Description="PASS; the contract missing state of a missing row; or the ;-joined filter words of a '
+                 'flagged value (FLAGGED, LOW_REL_COHORT, GATE_FAIL, GATE_FAIL_MEMBER, GATE_NOT_RUN); every word has a FILTER line">\n')
         for c in (contig_lengths or {}):
             fh.write(f"##contig=<ID={c},length={int(contig_lengths[c])}>\n")
         if not contig_lengths:
@@ -744,6 +1057,31 @@ def input_record(role, src, md5_max_bytes=200 * 1024 * 1024):
     return dict(role=role, path=p.replace("\\", "/"), bytes=st.st_size, md5=md5)
 
 
+def reference_record(path, sha256=""):
+    """{role 'reference', path, sha256, sha256_source} of the reference FASTA used (N8). The sha256 is read from a
+    SHA256SUMS.txt / SHA256SUMS / <file>.sha256 beside the file (read, not recomputed); a genome is never hashed here."""
+    p = str(path)
+    rec = dict(role="reference", path=p.replace("\\", "/"), sha256="", sha256_source="")
+    if sha256:
+        rec.update(sha256=str(sha256).lower(), sha256_source="given by the caller (not recomputed)")
+        return rec
+    d, b = os.path.dirname(os.path.abspath(p)), os.path.basename(p)
+    for name in ("SHA256SUMS.txt", "SHA256SUMS", b + ".sha256"):
+        f = os.path.join(d, name)
+        if not os.path.isfile(f):
+            continue
+        for line in open(f, encoding="utf-8", errors="replace"):
+            parts = line.strip().split()
+            if len(parts) >= 2 and os.path.basename(parts[-1].lstrip("*")) == b and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+                rec.update(sha256=parts[0].lower(), sha256_source=f"read from {f.replace(chr(92), '/')} (not recomputed)")
+                return rec
+            if len(parts) == 1 and name.endswith(".sha256") and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+                rec.update(sha256=parts[0].lower(), sha256_source=f"read from {f.replace(chr(92), '/')} (not recomputed)")
+                return rec
+    rec["sha256_source"] = "no SHA256SUMS line for this file beside it: not given (a genome is not hashed by the export)"
+    return rec
+
+
 def _write_tsv(df, path, prov, label, why, comments=(), index=False):
     """`#weave-provenance: {json}`, `# coordinates: ...`, `# maturity: ...`, comment lines, then the table."""
     pr = dict(prov, file=os.path.basename(path), maturity=label, maturity_reason=why)
@@ -763,54 +1101,98 @@ def _write_tsv(df, path, prov, label, why, comments=(), index=False):
 def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = None, annotation: pd.DataFrame = None, pedigree=None,
                prefix="", k=31, panel_version="", assembly_version="", contig_lengths: dict = None, min_fish=3, version="", dosage_ranges=False,
                selection: dict = None, gate=None, gate_rule=DEFAULT_GATE_RULE, assembly="fClaHyb", frame="", inputs=None, input_maturity=(),
-               command="", assembly_version_source=""):
+               command="", assembly_version_source="", reference=None, reference_sha256="", binding=None, family_membership=None,
+               pedigree_fish_column=None):
     """Every export file from the state rows (report.result_report()['states']) and / or the estimate rows of
     dosage.estimate_dosage. Returns {name: path} (no 'vcf' when no feature has coordinates).
 
     selection        {policy / estimator / control_set: value}: the combination to export when a cell has several rows
-                     (else export_default = yes in the input, else two rows for one cell are refused; D1)
-    gate             gate.gate_table rows (DataFrame or TSV path) of the production calls; gate_rule: GATE_RULES (D5)
+                     (else export_default = yes in the input, else two rows for one cell are refused; D1). A cell
+                     without a row of the chosen combination is a NOT_ASSESSED row, counted (N2).
+    gate             gate.gate_table rows (DataFrame or TSV path) of the production calls; gate_rule: GATE_RULES (D5).
+                     The gate's binding columns are compared with assembly_version, reference_sha256 and binding
+                     (dict: panel_version, panel_md5, run_id, count_store_md5); a mismatch is refused (N5).
     assembly, assembly_version, frame, inputs [(role, path or DataFrame)], command: provenance of every file (D6)
+    reference        the reference FASTA used (recorded with the sha256 read from a SHA256SUMS file beside it, never
+                     recomputed; N8); reference_sha256 overrides the read value
     input_maturity   maturity keys of the inputs (e.g. 'step:result_state_generic_catalogue_path'); with the policies of
                      the rows and the pedigree they set the label of each file (lowest label; D8)
-    When a fish x feature is in both the state rows and the estimate rows, the state row is exported and the estimate row
-    is counted in the manifest (n_estimate_rows_superseded_by_state_rows): a fixed rule, never input order."""
+    family_membership  table of membership.load_family_membership (registered, id-keyed): gene_family of copy features
+                     is taken from it and the gene_family files are not lowered; without it gene_family is the panel
+                     label and those files are [METHOD NOT YET CORRECT] (N12 / MRB063)
+    pedigree_fish_column  the fish column of the pedigree when it has more than one accepted name (N14)
+    When a fish x feature is in both the state rows and the estimate rows (same feature id AND native id), the state row
+    is exported and the estimate row is counted in the manifest (n_estimate_rows_superseded_by_state_rows): a fixed
+    rule, never input order. Feature-id collisions are checked over both parts before (N1)."""
     cm = _copy_map(annotation)
-    parts, rules = [], {}
+    parts, rules, n_fill = [], {}, {}
     if states is not None and len(states):
         p, rules["states"] = select_rows(long_from_states(states, copy_map=cm), selection, "state rows")
+        n_fill["states"] = p.attrs.get("n_cells_not_assessed_by_selection", 0)
         parts.append(p)
     if estimates is not None and len(estimates):
         p, rules["estimates"] = select_rows(long_from_estimates(estimates, copy_map=cm), selection, "estimate rows")
+        n_fill["estimates"] = p.attrs.get("n_cells_not_assessed_by_selection", 0)
         parts.append(p)
     if not parts:
         raise ValueError("export_all needs states and / or estimates")
     n_superseded = 0
     if len(parts) == 2:
-        key = set(zip(parts[0].fish_id, parts[0].feature_id))
-        sup = np.array([(f, x) in key for f, x in zip(parts[1].fish_id, parts[1].feature_id)], bool)
+        check_ids(pd.concat(parts, ignore_index=True), "state and estimate rows together")        # N1: before any row is superseded
+        key = set(zip(parts[0].fish_id, parts[0].feature_id, parts[0].native_id))
+        sup = np.array([(f, x, n) in key for f, x, n in zip(parts[1].fish_id, parts[1].feature_id, parts[1].native_id)], bool)
         n_superseded = int(sup.sum())
         parts[1] = parts[1][~sup]
     long = pd.concat(parts, ignore_index=True)
-    long, gate_summary = apply_gate(long, gate, gate_rule)
+    # ---- fish ids: near-identical ids are kept as they are and reported (N15)
+    ped = read_pedigree(pedigree, fish_column=pedigree_fish_column)
+    near = near_identical_fish(list(long.fish_id) + (list(ped["sample"]) if ped is not None else []))
+    if near:
+        import warnings
+        warnings.warn("near-identical fish ids (case / zero padding; kept unchanged, check the input): "
+                      + "; ".join(" / ".join(g) for g in near), UserWarning, stacklevel=2)
+    # ---- reference (N8)
+    ref_rec = reference_record(reference, reference_sha256) if reference else None
+    bind = dict(binding or {})
+    bind.setdefault("assembly_version", assembly_version)
+    bind.setdefault("panel_version", panel_version)
+    bind.setdefault("panel_reference_sha256", (ref_rec or {}).get("sha256", "") or reference_sha256)
+    long, gate_summary = apply_gate(long, gate, gate_rule, binding=bind, annotation=annotation)
     long = check_long(_combination_in_estimator(long))
     ann = annotation_table(long, annotation, k, panel_version, assembly_version, states)
-    xw = crosswalk(long, ann)
-    cov = covariates(long, pedigree, states)
-    ped = read_pedigree(pedigree)
+    membership_basis = MEMBERSHIP_BASIS_LABEL
+    if family_membership is not None:
+        fm = family_membership
+        basis = str(fm.attrs.get("membership_basis", ""))
+        if not fm.attrs.get("registry"):
+            raise ValueError("family_membership must come from membership.load_family_membership(path, registry=...) (MRB063)")
+        mp = fm.groupby("copy_id").gene_family.apply(lambda x: ",".join(sorted(set(x))))
+        is_copy = ann.feature_level == "copy"
+        ann.loc[is_copy, "gene_family"] = [mp.get(f.split(":", 1)[1], "") for f in ann.feature_id[is_copy]]
+        if "gene_family" in ann:
+            ann.loc[~is_copy, "gene_family"] = ""        # panel labels of other levels are not carried beside a registered membership
+        membership_basis = f"{basis} (registered table {fm.attrs.get('source_path')} md5 {fm.attrs.get('source_md5')})"
+    has_gene_family = "gene_family" in ann and (ann.gene_family.fillna("").astype(str) != "").any()
+    gf_keys = ["step:gene_family_panel_label"] if has_gene_family and family_membership is None else []
+    xw = crosswalk(long, ann, cm)
+    cov = covariates(long, ped, states)
     ped_family = ped is not None and (ped["family"].notna().any() or ped["cc"].notna().any())
     if ped_family:
         MT.warn("step:pedigree_family_cc_broodlink")
-    summ = group_summary(long, cov)
+    summ = group_summary(long, cov, gate_rule=gate_rule)
     fx = fixed_differences(summ, min_fish, dosage_ranges)
 
-    # ---- maturity per file: the lowest label of what it holds (D8)
-    value_keys = list(input_maturity) + [MT.policy_key(p) for p in pd.unique(long.policy)]
+    # ---- maturity per file: the lowest label of what it holds (D8, N12)
+    value_keys = list(input_maturity) + [MT.policy_key(p) for p in pd.unique(long.policy[long.tool_state != "NO_ROW_FOR_SELECTED_COMBINATION"])]
     fam_keys = ["step:pedigree_family_cc_broodlink"] if ped_family else []
-    holds = dict(long=value_keys, matrix=value_keys, state_matrix=value_keys, vcf=value_keys, covariates=value_keys + fam_keys,
-                 fam=fam_keys, group_summary=value_keys + fam_keys, fixed_differences=value_keys + fam_keys)
+    group_keys = [] if gate_summary["gate_given"] else ["step:group_files_without_gate"]
+    holds = dict(long=value_keys, matrix=value_keys, state_matrix=value_keys, vcf=value_keys + gf_keys, covariates=value_keys + fam_keys,
+                 fam=fam_keys, group_summary=value_keys + fam_keys + group_keys, fixed_differences=value_keys + fam_keys + group_keys,
+                 annotation=gf_keys, feature_sets=gf_keys, plink_set=gf_keys, regenie_setlist=gf_keys, regenie_anno=gf_keys)
     # ---- provenance (D6)
     recs = [input_record(r, s) for r, s in (inputs or [])]
+    if ref_rec:
+        recs = [r for r in recs if r["role"] != "reference"] + [ref_rec]
     given = {x["role"] for x in recs}
     for role, src in (("state rows", states), ("estimate rows", estimates), ("annotation", annotation), ("pedigree / fish covariates", pedigree), ("control gate", gate)):
         if src is not None and role not in given and (isinstance(src, pd.DataFrame) or os.path.isfile(str(src))):
@@ -819,16 +1201,28 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
                 assembly_version=assembly_version or "NOT GIVEN", assembly_version_source=assembly_version_source or ("argument" if assembly_version else "not given"),
                 frame=frame, coordinates=COORDINATES, created=datetime.datetime.now().isoformat(timespec="seconds"), command=command,
                 parameters=dict(k=k, panel_version=panel_version, min_fish=min_fish, dosage_ranges=dosage_ranges, prefix=prefix),
-                selection=selection or {}, selection_rule=rules, gate_rule=gate_rule, inputs=recs)
-    gate_line = (f"call_gate: rule {gate_rule} ({GATE_RULES[gate_rule]}); rows per call gate {gate_summary['rows_per_call_gate']}; "
-                 f"values withheld {gate_summary['values_withheld']}"
-                 + ("; allow-listed NOT_TESTED: " + " | ".join(f"{k_} (targets: {', '.join(v)})" for k_, v in gate_summary["allowed_not_tested"].items())
-                    if gate_summary["allowed_not_tested"] else "")
-                 + ("" if gate_summary["gate_given"] else "; NO GATE WAS GIVEN: every value is GATE_NOT_RUN"))
+                selection=selection or {}, selection_rule=rules, gate_rule=gate_rule, gate_binding=gate_summary.get("binding", {}),
+                membership_basis=membership_basis if has_gene_family else "no gene_family values", inputs=recs)
+    gs = gate_summary
+    gate_line = (f"call_gate: rule {gate_rule} ({GATE_RULES[gate_rule]}); rows per call gate {gs['rows_per_call_gate']}; "
+                 f"values withheld {gs['values_withheld']}; rows FAIL_MEMBER {gs['rows_fail_member']}"
+                 + ("; allow-listed NOT_TESTED: " + " | ".join(f"{k_} (targets: {', '.join(v)})" for k_, v in gs["allowed_not_tested"].items())
+                    if gs["allowed_not_tested"] else "")
+                 + (f"; gate fish not in the export {gs['n_gate_fish_not_in_export']}, export fish without a gate row "
+                    f"{gs['n_export_fish_without_gate_row']}, gate rows matching no feature {gs['n_gate_rows_matching_no_feature']} (lists in the manifest)"
+                    if gs["gate_given"] else "; NO GATE WAS GIVEN: every value is GATE_NOT_RUN"))
+    group_gate_line = ("gate: " + (f"rule {gate_rule}; values of a FAIL / FAIL_MEMBER gate" + (" or without a gate run" if gate_rule == "withhold_not_pass" else "")
+                                   + " are not used (n_withheld_by_gate); n_used = rows used" if gs["gate_given"]
+                                   else "NO GATE WAS GIVEN: every value used here is GATE_NOT_RUN (maturity lowered, step:group_files_without_gate)"))
+    fish_not_ped = cov.attrs.get("fish_not_in_pedigree", [])
     fish_line = ("fish attributes family, cc, population read by name from the pedigree / BroodLink covariates table "
                  + (f"({next((r['path'] + ' md5 ' + r['md5'] for r in recs if r['role'] == 'pedigree / fish covariates'), '')})" if ped is not None else "(none given)")
-                 + "; broodstock_family / network_component are alias copies of family / cc (0.4.0 names, kept for one version)")
-    selection_line = "selection of one row per fish x feature: " + "; ".join(f"{k_}: {v}" for k_, v in rules.items())
+                 + f"; fish without a group: '{NO_GROUP}' (contract no-group word) with the reason in group_reason; fish not in the pedigree table: "
+                 + f"{len(fish_not_ped)}" + "; broodstock_family / network_component are alias copies of family / cc (0.4.0 names, kept for one version)")
+    n_fill_total = int(sum(n_fill.values()))
+    selection_line = ("selection of one row per fish x feature: " + "; ".join(f"{k_}: {v}" for k_, v in rules.items())
+                      + f"; cells without a row of the chosen combination (NOT_ASSESSED): {n_fill_total}")
+    gf_line = f"gene_family membership_basis={membership_basis}"
 
     os.makedirs(outdir, exist_ok=True)
     p = lambda n: os.path.join(outdir, prefix + n)
@@ -853,17 +1247,18 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
        [gate_line, "NA = no value (see state_matrix.tsv and the long table)"], index=True)
     wt(long.pivot(index="feature_id", columns="fish_id", values="state").reindex(index=ann.feature_id, columns=fish), paths["state_matrix"],
        "state_matrix", ["contract state per fish x feature"], index=True)
-    wt(ann, paths["annotation"], "annotation")
-    wt(xw, paths["crosswalk"], "crosswalk")
+    wt(ann, paths["annotation"], "annotation", [gf_line, "copy features: " + COPY_KEY_NOTE])
+    wt(xw, paths["crosswalk"], "crosswalk", ["copy features: " + COPY_KEY_NOTE])
     wt(cov, paths["covariates"], "covariates", [fish_line])
     write_fam(cov, paths["fam"])
-    wt(summ, paths["group_summary"], "group_summary", [fish_line, "group_type family / cc / population (0.4.0: broodstock_family / network_component)"])
-    wt(fx, paths["fixed_differences"], "fixed_differences", [fish_line])
+    wt(summ, paths["group_summary"], "group_summary", [group_gate_line, fish_line,
+                                                       "group_type family / cc / population (0.4.0: broodstock_family / network_component)"])
+    wt(fx, paths["fixed_differences"], "fixed_differences", [group_gate_line, fish_line])
     vlab, vwhy = lab("vcf")
     n_vcf, skipped = write_vcf(long, ann, paths["vcf"], fish, contig_lengths, version,
                                header_lines=["kweave_provenance=" + json.dumps(dict(prov, file=os.path.basename(paths["vcf"]), maturity=vlab,
                                                                                     maturity_reason=vwhy), sort_keys=True, default=str),
-                                             "kweave_" + gate_line.replace(": ", "=", 1)])
+                                             "kweave_" + gate_line.replace(": ", "=", 1)], membership_basis=membership_basis)
     not_written = {}
     if not n_vcf:
         paths.pop("vcf")
@@ -871,13 +1266,16 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
             os.remove(p("dosage.vcf"))          # a VCF of an earlier export into the same folder must not stay beside this one
         not_written["vcf"] = "no feature has coordinates on one contig: no VCF with 0 records is written (CR-ALL-6); every feature is in vcf_not_exported.tsv"
     wt(skipped, paths["vcf_not_exported"], "vcf_not_exported")
-    paths.update(write_set_files(ann, outdir, prefix, header=lambda df, path, name: wt(df, path, name)))
+    paths.update(write_set_files(ann, outdir, prefix, header=lambda df, path, name: wt(df, path, name, [gf_line])))
     for name in paths:
         lab(name)
     with open(paths["manifest"], "w", encoding="utf-8", newline="\n") as fh:
         json.dump(dict(source_tool=SOURCE_TOOL, version=version, provenance=prov, n_fish=len(fish), n_features=len(ann), n_rows=len(long),
                        n_rows_with_value=int(long.value.notna().sum()), n_rows_missing_with_reason=int(long.value.isna().sum()),
                        n_estimate_rows_superseded_by_state_rows=n_superseded,
+                       n_cells_not_assessed_by_selection=n_fill_total, cells_not_assessed_by_selection_per_part=n_fill,
+                       fish_not_in_pedigree=fish_not_ped, n_fish_not_in_pedigree=len(fish_not_ped),
+                       near_identical_fish_ids=near, reference=ref_rec or "not given", membership_basis=membership_basis if has_gene_family else "",
                        n_vcf_records=int(n_vcf), n_features_not_in_vcf=int(len(skipped)), files_not_written=not_written,
                        states=long.state.value_counts().to_dict(), tool_states=long.tool_state.value_counts().to_dict(),
                        call_gate=gate_summary, value_type=VALUE_TYPE, state_map=STATE_MAP, estimate_status_map=ESTIMATE_STATUS_MAP,

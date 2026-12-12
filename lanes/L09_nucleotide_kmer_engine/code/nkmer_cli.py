@@ -154,6 +154,13 @@ def _assembly(args):
     """(assembly, assembly_version, frame, source) of the exports: --assembly-version, else NKMER_ASSEMBLY_VERSION, else
     nkmer_paths.json (the version of its default reference). Printed with its source (D6 of the verify pass)."""
     p = _paths()
+    ref = getattr(args, "reference", None)
+    default_ref = p.get("reference")
+    other_ref = bool(ref) and not (default_ref and os.path.normcase(os.path.abspath(ref)) == os.path.normcase(os.path.abspath(default_ref)))
+    if other_ref and not getattr(args, "assembly_version", None):
+        # N8 (re-verify 12 Dec 2026): the version of the default reference is never written for another reference
+        raise SystemExit(f"--reference {ref} is not the default reference of nkmer_paths.json ({default_ref}): give --assembly-version "
+                         "(the version of THIS reference); the export does not guess it")
     if getattr(args, "assembly_version", None):
         v, src = args.assembly_version, "argument --assembly-version"
     elif os.environ.get("NKMER_ASSEMBLY_VERSION"):
@@ -173,9 +180,15 @@ def _export_kw(args):
     inputs = [(role, getattr(args, a)) for role, a in (("metrics", "metrics"), ("state rows", "states"), ("estimate rows", "estimates"),
                                                        ("annotation", "annotation"), ("pedigree / fish covariates", "pedigree"),
                                                        ("control gate", "gate")) if getattr(args, a, None)]
+    p = _paths()
+    ref = getattr(args, "reference", None)
+    is_default = bool(ref) and p.get("reference") and os.path.normcase(os.path.abspath(ref)) == os.path.normcase(os.path.abspath(p["reference"]))
+    binding = {k_: getattr(args, k_) for k_ in ("run_id", "count_store_md5", "panel_md5") if getattr(args, k_, None)}
     return dict(selection=sel or None, gate=getattr(args, "gate", None), gate_rule=getattr(args, "gate_rule", None) or "withhold_failed",
                 assembly=asm, assembly_version=ver, frame=frame, assembly_version_source=src, inputs=inputs,
-                command="nkmer_cli.py " + " ".join(sys.argv[1:]))
+                command="nkmer_cli.py " + " ".join(sys.argv[1:]), reference=ref or None,
+                reference_sha256=(p.get("reference_sha256", "") if is_default else ""), binding=binding or None,
+                pedigree_fish_column=getattr(args, "pedigree_fish_column", None))
 
 
 def _states_and_exports(metrics, args, estimates=None, cat=None):
@@ -392,7 +405,13 @@ def _export_args(p):
     p.add_argument("--gate", help="gate table (.tsv, gate.gate_table rows: sample, target, control_id, gate_state, call_gate, ...)")
     p.add_argument("--gate-rule", dest="gate_rule", default="withhold_failed", choices=["withhold_failed", "flag", "withhold_not_pass"],
                    help="what a value of a failed / not-run gate becomes (default withhold_failed)")
-    p.add_argument("--assembly-version", dest="assembly_version", help="assembly version of the coordinates (default: nkmer_paths.json)")
+    p.add_argument("--assembly-version", dest="assembly_version",
+                   help="assembly version of the coordinates (default: nkmer_paths.json; required when --reference is not its default reference)")
+    p.add_argument("--run-id", dest="run_id", help="run id compared with the gate table's run_id column (N5)")
+    p.add_argument("--count-store-md5", dest="count_store_md5", help="count-store md5 compared with the gate table's count_store_md5 column")
+    p.add_argument("--panel-md5", dest="panel_md5", help="panel md5 compared with the gate table's panel_md5 column")
+    p.add_argument("--pedigree-fish-column", dest="pedigree_fish_column",
+                   help="fish column of the pedigree when it has two accepted fish columns (e.g. fish_id and sample) that differ")
 
 
 def main(argv=None):

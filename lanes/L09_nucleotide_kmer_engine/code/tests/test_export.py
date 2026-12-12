@@ -57,7 +57,8 @@ def test_missing_states_have_no_value_and_a_reason_never_zero(run):
     assert g.loc[("A0", "T3")].upper_bound_95 > 0 and g.loc[("A0", "T3")].estimate_before_state == 0
     assert pd.isna(g.loc[("C0", "T4")].upper_bound_95) and g.loc[("C0", "T4")].estimate_before_state > 0
     r = g.loc[("B0", "T2")]
-    assert r.state == "VALUE" and r.tool_state == "LOW_RELATIVE_TO_COHORT" and 0.25 < r.value < 1 and r.quality == "PASS" and r.call_gate == "PASS"
+    # a measured value, flagged (re-verify N13; 0.4.1 wrote PASS)
+    assert r.state == "VALUE" and r.tool_state == "LOW_RELATIVE_TO_COHORT" and 0.25 < r.value < 1 and r.quality == "FLAGGED" and r.call_gate == "PASS"
     miss = L[L.state != "VALUE"]
     assert len(miss) == 6 and miss.value.isna().all() and (miss.missing_reason != "").all() and set(miss.tool_state) <= set(EX.MISSING_STATES)
     assert not (L.value == 0).any()
@@ -157,15 +158,17 @@ def test_estimates_rows_and_annotation_from_targets():
                       dict(sample="X", level="copy", group="A_c3", estimator="copy_presence", estimate=np.nan, status="UNRESOLVED", qc_flags=""),
                       dict(sample="X", level="control", group="CONTROL_HOLDOUT", estimator="holdout_ratio", estimate=1.0, status="ESTIMATED", qc_flags="")])
     L = EX.check_long(EX.long_from_estimates(e)).set_index("feature_id")
-    assert len(L) == 4 and L.value["family:famA"] == 3.1 and L.quality["copy:A_c1"] == "FLAGGED;GATE_NOT_RUN"
-    assert pd.isna(L.value["copy:A_c2"]) and L.missing_reason["copy:A_c2"] == "NOT_DETECTED" and L.estimate_before_state["copy:A_c2"] == 0
-    assert L.state["copy:A_c2"] == "NOT_FOUND" and L.tool_state["copy:A_c2"] == "NOT_DETECTED" and L.state["copy:A_c3"] == "NOT_TESTABLE"
+    # copies without <Hap>:<gene id> are exported at level locus, never as a copy: id (re-verify N10; 0.4.1 wrote copy:A_c1)
+    assert len(L) == 4 and L.value["family:famA"] == 3.1 and L.quality["locus:A_c1"] == "FLAGGED;GATE_NOT_RUN"
+    assert pd.isna(L.value["locus:A_c2"]) and L.missing_reason["locus:A_c2"] == "NOT_DETECTED" and L.estimate_before_state["locus:A_c2"] == 0
+    assert L.state["locus:A_c2"] == "NOT_FOUND" and L.tool_state["locus:A_c2"] == "NOT_DETECTED" and L.state["locus:A_c3"] == "NOT_TESTABLE"
     t = pd.DataFrame([dict(target_id=f"A_c{i}", target_type="gene", target_class="famA", contig="chr1" if i < 3 else "chr9", start0=100 * i,
-                           end=100 * i + 50, strand="+", family="famA", locus="L1" if i < 3 else "L2", copy=f"A_c{i}") for i in (1, 2, 3)])
+                           end=100 * i + 50, strand="+", family="famA", locus="L1" if i < 3 else "L2", copy=f"A_c{i}", haplotype="Gar",
+                           gene_id=f"LOC{i}") for i in (1, 2, 3)])
     a = EX.annotation_from_targets(t, levels=["family", "locus", "copy"]).set_index("feature_id")
-    assert (a.contig["copy:A_c1"], a.start0["copy:A_c1"], a.end["copy:A_c1"], a.parent_feature_id["copy:A_c1"]) == ("chr1", 100, 150, "locus:L1")
+    assert (a.contig["copy:Gar:LOC1"], a.start0["copy:Gar:LOC1"], a.end["copy:Gar:LOC1"], a.parent_feature_id["copy:Gar:LOC1"]) == ("chr1", 100, 150, "locus:L1")
     assert (a.start0["locus:L1"], a.end["locus:L1"], a.parent_feature_id["locus:L1"]) == (100, 250, "family:famA")
-    assert a.contig["family:famA"] == "" and a.n_contigs["family:famA"] == 2 and a.gene_family["copy:A_c2"] == "famA"
+    assert a.contig["family:famA"] == "" and a.n_contigs["family:famA"] == 2 and a.gene_family["copy:Gar:LOC2"] == "famA"
 
 
 def test_cli_states_and_export_from_tables(run, tmp_path):
@@ -199,7 +202,8 @@ def test_cli_dosage_writes_states_and_exports_by_default_and_not_with_no_states(
     fx = fixture.build_fixture(os.path.join(d, "fixture"))
     fq = fixture.write_reads_fastq(fx, "POS-spike", os.path.join(d, "POS-spike.fastq.gz"))
     base = ["dosage", "--targets", fx.targets_tsv, "--targets-fasta", fx.targets_fasta, "--reference", fx.reference,
-            "--exclude-fasta", fx.exclude_fasta, "--exclude-bed", fx.exclude_bed, "--cache-dir", os.path.join(d, "cache"), "--reads", f"POS-spike={fq}"]
+            "--exclude-fasta", fx.exclude_fasta, "--exclude-bed", fx.exclude_bed, "--cache-dir", os.path.join(d, "cache"), "--reads", f"POS-spike={fq}",
+            "--assembly-version", "fixture"]          # not the default reference: its version must be given (re-verify N8)
     o1, o2 = os.path.join(d, "o1"), os.path.join(d, "o2")
     assert nkmer_cli.main(base + ["--out", o1]) == 0
     assert nkmer_cli.main(base + ["--out", o2, "--no-states"]) == 0

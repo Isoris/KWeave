@@ -43,7 +43,10 @@ def test_export_manifest_report_parameters_and_vcf_carry_the_labels(tmp_path):
     tg = sorted(out["states"].target.unique())
     ann = pd.DataFrame(dict(feature_level="word_set", native_id=tg, contig="chr1", start0=[1000 * i for i in range(len(tg))],
                             end=[1000 * i + 500 for i in range(len(tg))]))          # coordinates: since 0.4.1 no VCF is written without them
-    paths = EX.export_all(str(tmp_path), states=out["states"], annotation=ann)
+    # policy stated (re-verify N12: rows without a policy are [EXPERIMENTAL] since 0.4.2)
+    paths = EX.export_all(str(tmp_path), states=out["states"].assign(policy="MAPQ0_included"), annotation=ann)
+    assert EX.export_all(str(tmp_path / "np"), states=out["states"].assign(policy=""), annotation=ann) and \
+        json.load(open(os.path.join(str(tmp_path / "np"), "EXPORT_MANIFEST.json")))["maturity"]["long"] == MT.EXPERIMENTAL
     man = json.load(open(paths["manifest"]))
     assert set(man["maturity"]) == set(paths) and set(man["maturity"].values()) <= set(MT.LABELS)
     assert man["maturity"]["long"] == MT.TESTED and man["maturity"]["vcf"] == MT.EXPERIMENTAL

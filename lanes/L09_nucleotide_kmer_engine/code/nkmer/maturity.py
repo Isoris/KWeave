@@ -53,6 +53,13 @@ MATURITY = {
     "step:pedigree_family_cc_broodlink": ("step", NOT_CORRECT, "family / CC / parent columns come from BroodLink relatedness-based family inference, which the author "
                                           "labelled [METHOD NOT YET CORRECT] (8 Dec 2026); every file that carries or groups by them takes this label"),
     "step:dosage_policy_not_in_maturity_map": ("step", EXPERIMENTAL, "a policy name that is not in nkmer/maturity.py POLICY_MATURITY: how far it is validated is not stated"),
+    "step:dosage_policy_not_stated": ("step", EXPERIMENTAL, "the rows give no policy (empty / nan): the read policy behind the values is not stated, so "
+                                      "its validation cannot be read (re-verify N12, 12 Dec 2026)"),
+    "step:gene_family_panel_label": ("step", NOT_CORRECT, "gene_family values are panel labels (LiftOn description text), not a sequence-derived "
+                                     "membership (MRB063 / CR-87-2); every file that carries gene_family takes this label until an id-keyed "
+                                     "membership table is registered and given through membership.load_family_membership"),
+    "step:group_files_without_gate": ("step", EXPERIMENTAL, "no control gate table was given: group_summary / fixed_differences count values whose "
+                                      "gate was not run (re-verify N7, 12 Dec 2026)"),
     # ---- exports
     "export:long": ("export", TESTED, "planted states: values, missing-with-reason, never 0 (tests/test_export.py)"),
     "export:matrix": ("export", TESTED, "pivot of the long table; planted test"),
@@ -138,8 +145,8 @@ _READ_POLICY_KEY = re.compile(r"^minQ=\d+\|drop=0x[0-9a-f]+\|dup=(keep|drop)\|pa
 def policy_key(policy):
     """Maturity key of a policy name (None when the policy adds no lower label)."""
     p = "" if policy is None else str(policy)
-    if p in ("", "nan"):
-        return None
+    if p.strip() in ("", "nan", "NaN", "None"):
+        return "step:dosage_policy_not_stated"          # N12: an unstated policy is never read as validated
     if p in POLICY_MATURITY:
         return POLICY_MATURITY[p]
     if _READ_POLICY_KEY.match(p):
