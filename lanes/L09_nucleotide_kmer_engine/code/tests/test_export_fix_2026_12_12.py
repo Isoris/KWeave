@@ -284,3 +284,15 @@ def test_K11_fixed_differences_use_the_family_column():
     fx = EX.fixed_differences(EX.group_summary(L, cov))
     assert fx[["group_type", "group_a", "group_b", "difference"]].to_dict("records") == [
         dict(group_type="family", group_a="A", group_b="B", difference="found_in_a_not_found_in_b")]
+
+
+def test_K11_a_covariate_table_with_the_0_4_0_names_still_groups():
+    """the verifier's K11 input unchanged (broodstock_family / network_component): during the alias version it must give
+    the same row as the new names, never 0 rows in silence"""
+    S = states([dict(sample="F%d" % i, target="T1", result_state="DOSAGE_ESTIMATED" if i < 3 else "NOT_FOUND", dosage_estimate=1.0 if i < 3 else 0.0)
+                for i in range(6)])
+    L = EX.long_from_states(S)
+    cov = pd.DataFrame(dict(fish_id=["F%d" % i for i in range(6)], broodstock_family=["A"] * 3 + ["B"] * 3, network_component="CC1", population="P"))
+    fx = EX.fixed_differences(EX.group_summary(L, cov))
+    assert fx[["group_type", "group_a", "group_b", "difference"]].to_dict("records") == [
+        dict(group_type="family", group_a="A", group_b="B", difference="found_in_a_not_found_in_b")]

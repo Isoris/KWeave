@@ -536,6 +536,10 @@ def group_summary(long: pd.DataFrame, cov: pd.DataFrame, by=FISH_COLUMNS):
     tool state, share in the found class (contract VALUE) and in the not-found class (contract NOT_FOUND) among the tested
     fish, dosage n / mean / median / min / max / sd over the fish with a value. Descriptive."""
     by = [FISH_ALIASES.get(b, b) for b in by]
+    cov = cov.copy()
+    for old, new in FISH_ALIASES.items():                    # a 0.4.0 covariate table (old names only) still groups, for one version
+        if old in cov and new not in cov:
+            cov[new] = cov[old]
     L = long.merge(cov[["fish_id"] + [b for b in by if b in cov]], on="fish_id", how="left")
     L["all"] = "all fish"
     rows = []
