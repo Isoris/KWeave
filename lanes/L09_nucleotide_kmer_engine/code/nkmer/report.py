@@ -33,16 +33,22 @@ from . import result_state as RS
 
 REPORT_TABLES = ("states", "class_notes", "cc_report", "triggers", "not_followed", "profiles", "runs", "intervals", "junction",
                  "junction_words", "clip_clusters", "per_copy")
-PEDIGREE_ALIASES = {"sample": ("sample", "fish_id", "fish ID", "fish", "sample_id"),
-                    "broodstock_family": ("broodstock_family", "family", "family_id"),
-                    "network_component": ("network_component", "CC", "cc", "component", "pedigree_component"),
+# Fish attributes are read BY NAME from the BroodLink covariates table (exports/covariates.tsv: fish_id, family, cc,
+# population; CR-87-6). The first name of each tuple is the BroodLink / contract name; the others are accepted input
+# aliases (0.4.0 names). After the read the table has the contract names (sample, family, cc, population) and, for one
+# version, the 0.4.0 names broodstock_family / network_component as copies (documented aliases; CHANGES 0.4.1).
+PEDIGREE_ALIASES = {"sample": ("fish_id", "sample", "fish ID", "fish", "sample_id"),
+                    "family": ("family", "broodstock_family", "family_id"),
+                    "cc": ("cc", "CC", "network_component", "component", "pedigree_component"),
                     "population": ("population", "broodstock_population", "pop")}
+OLD_NAMES = {"family": "broodstock_family", "cc": "network_component"}
 
 
 def read_pedigree(path_or_frame):
-    """Pedigree / fish-attribute table -> columns sample, broodstock_family, network_component, population (+ every other
-    column unchanged). Column aliases: PEDIGREE_ALIASES. Values are looked up, never inferred; a column that is not in
-    the table is filled with NaN."""
+    """Pedigree / fish-attribute table -> columns sample, family, cc, population (+ the alias copies broodstock_family,
+    network_component, + every other column unchanged). Column names: PEDIGREE_ALIASES. Values are looked up, never
+    inferred; a column that is not in the table is filled with NaN. A fish listed twice with different attributes is
+    refused (D12 of the verify pass of 12 Dec 2026); a row repeated exactly is kept once."""
     if path_or_frame is None:
         return None
     d = path_or_frame.copy() if isinstance(path_or_frame, pd.DataFrame) else pd.read_csv(path_or_frame, sep="\t", dtype=str, comment="#")
@@ -55,7 +61,16 @@ def read_pedigree(path_or_frame):
                 raise ValueError(f"pedigree table needs a fish column (one of {names})")
             else:
                 d[std] = np.nan
-    return d.drop_duplicates("sample").reset_index(drop=True)
+    for std, old in OLD_NAMES.items():
+        d[old] = d[std]
+    d = d.drop_duplicates().reset_index(drop=True)
+    dup = d[d.duplicated("sample", keep=False)]
+    if len(dup):
+        show = "; ".join(f"{s}: " + " / ".join(f"family={r.family} cc={r.cc} population={r.population}" for r in g.itertuples())
+                         for s, g in list(dup.groupby("sample", sort=False))[:5])
+        raise ValueError(f"pedigree table lists {dup['sample'].nunique()} fish more than once with different attributes ({show}): "
+                         "one row per fish; the export never keeps the first row silently")
+    return d
 
 
 def result_report(metrics: pd.DataFrame, depth: pd.DataFrame = None, junction: pd.DataFrame = None, pedigree=None,
