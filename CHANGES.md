@@ -4,6 +4,39 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-12: branch `fix/verify-2026-12-12`, closing patch (not released, not pushed): nkmer 0.4.3
+
+Closing patch after the confirmation pass of b3c6ab4 (points N19-N24, the N15 / N16 remainders, one doc point).
+Regression tests: `tests/test_confirm_fix_2026_12_12.py` (the verifier's reproductions). Numbers on valid inputs are
+unchanged (valid-fixture comparison: see the hand-back).
+
+- N19: fish ids must be printable ASCII without white space and without `;` `,` `=` (refused naming the id and the
+  character); two fish ids that give one VCF / .fam id are refused; ids are never rewritten.
+- N15 remainder: near-identical fish ids (case / zero padding) stay a warning, ids unchanged, and are listed in a header
+  line (long, matrix, covariates, group files) as well as the manifest.
+- N16 remainder: a membership registry row needs `method_reference` (path AND md5 of the table or run that produced the
+  membership) for every accepted basis; family values of label form are counted (`n_label_form_values`) and reported in
+  the header and manifest, not refused (an id can look like a word; SPEC).
+- N20: a registered membership reports copies matched / not matched (header, manifest `family_membership`); 0 matched
+  is refused; below `membership_min_share` (default 1.0) the gene_family files stay [METHOD NOT YET CORRECT]
+  (`step:gene_family_membership_partial`) with the reason; `membership_basis` is never empty.
+- N21: `export_all` reads the registry row and the file md5 again (`membership.recheck`); a frame is not trusted on its
+  attrs, and a frame that differs from the registered file is refused.
+- N22: a gate table without any binding column is UNBOUND: header line `# gate: UNBOUND {no assembly_version / panel /
+  run columns}`, quality `PASS_UNBOUND` instead of PASS (VCF FT word with a FILTER line), maturity `step:gate_unbound`
+  ([EXPERIMENTAL]) on every gated file; `require_bound_gate=True` / CLI `--require-bound-gate` (default ON in the CLI)
+  refuses it.
+- N23: `n_members_reference` 0 is refused for every estimator (also negative counts); coverage cells holding text (empty
+  string, non-number) are refused naming column and row; the `copy_sum` reason names the column that is NA.
+- N24: the `:<contig>:<start0>` suffix of a copy_key must equal the copy's annotation contig and start0 and lie within
+  contig_lengths when given (`export.check_copy_key_coordinates`).
+- Doc: a VCF INFO line of a link column (e.g. `GENE_FAMILY`) is written only when a feature in the VCF carries a value.
+- Breaks against 0.4.2: the refusals above; quality / FT `PASS_UNBOUND`; manifest keys `family_membership`,
+  `gate_unbound`, `call_gate.gate_bound`; registry column `method_reference`; CLI default refuses an unbound gate.
+- Existing tests changed to the decided behaviour: the planted gates of `test_export.py`, `test_export_fix_2026_12_12.py`
+  (K10) and `test_reverify_fix_2026_12_12.py` (N13) now carry a binding column; the registry helpers of
+  `test_membership.py` / `test_reverify_fix_2026_12_12.py` give `method_reference`.
+
 ## 2026-12-12: branch `fix/verify-2026-12-12`, fix round 2 (not released, not pushed): nkmer 0.4.2
 
 Fix round after the re-verify of 57e47b6 (points N1-N18). Regression tests: `tests/test_reverify_fix_2026_12_12.py`

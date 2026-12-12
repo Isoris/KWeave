@@ -169,7 +169,7 @@ Read them with `pandas.read_csv(..., comment="#")`. The PLINK `.fam` / `.set` an
 `state` (**contract state**: `VALUE`, `NOT_FOUND`, `LOW_SIGNAL`, `NOT_TESTABLE`, `NOT_ASSESSED`, `NOT_CALLED`),
 `missing_reason`, `tool_state` (the KWeave word: result state or estimate status; 0.4.2 also
 `NO_ROW_FOR_SELECTED_COMBINATION`), `quality` (`PASS`, `MISSING`, or a `;`-list of `FLAGGED`, `GATE_FAIL`,
-`GATE_FAIL_MEMBER`, `GATE_NOT_RUN`), `call_gate` (`PASS`, `PASS_ALLOWED_NOT_TESTED`, `FAIL`, `FAIL_MEMBER` (0.4.2),
+`GATE_FAIL_MEMBER`, `GATE_NOT_RUN`, `PASS_UNBOUND` (0.4.3: a PASS of a gate table without binding columns)), `call_gate` (`PASS`, `PASS_ALLOWED_NOT_TESTED`, `FAIL`, `FAIL_MEMBER` (0.4.2),
 `NOT_RUN`), `upper_bound_95`, `estimate_before_state`, `n_copies_covered`, `n_copies_reference`, `note`, `flags`,
 `control_depth`, `policy`, `control_set`, `source_tool`.
 
@@ -177,10 +177,11 @@ VCF: `REF` = `N`, `ALT` = `<KDOS>`, `ID` = `feature_id`; INFO `END`, `LEVEL`, `U
 link columns in upper case; FORMAT `GT:VAL:UB:ST:EST:FT`: `GT` = `./.` (no genotype is called from a dosage), `VAL` =
 dosage estimate, `UB` = one-sided 95 % upper bound (not-found rows), `ST` = KWeave state, `EST` = estimator with policy
 and control set, `FT` = `PASS`, the contract missing state, or the `;`-joined filter words of a flagged value
-(`FLAGGED`, `LOW_REL_COHORT`, `GATE_FAIL`, `GATE_FAIL_MEMBER`, `GATE_NOT_RUN`; every FT word has a `##FILTER` line
-since 0.4.2). The `VAL` FORMAT line says "not a copy number". **No `DS`** (CR-ALL-6 / CR-87-10: `DS` is for hard calls
-0 / 1 / 2 only). Header lines `##kweave_provenance=`, `##kweave_call_gate=`, `##kweave_maturity=`; the `GENE_FAMILY`
-INFO description carries `membership_basis=`. Sample columns = fish IDs. ALT is `<KDOS>` (the WeaveSuite SPEC names
+(`FLAGGED`, `LOW_REL_COHORT`, `GATE_FAIL`, `GATE_FAIL_MEMBER`, `GATE_NOT_RUN`, `PASS_UNBOUND`; every FT word has a
+`##FILTER` line since 0.4.2). The `VAL` FORMAT line says "not a copy number". **No `DS`** (CR-ALL-6 / CR-87-10: `DS` is
+for hard calls 0 / 1 / 2 only). Header lines `##kweave_provenance=`, `##kweave_call_gate=` (and `##kweave_gate=UNBOUND ...`
+for an unbound gate), `##kweave_maturity=`. An INFO line of a link column (`GENE_FAMILY`, `CLUSTER`, ...) is written only
+when a feature in the VCF carries a value of it (0.4.3); the `GENE_FAMILY` INFO description carries `membership_basis=`. Sample columns = fish IDs. ALT is `<KDOS>` (the WeaveSuite SPEC names
 `<FEATURE>`: open decision, see the hand-back).
 
 Rules of the export:
@@ -200,7 +201,9 @@ Rules of the export:
    whose `n_copies_covered` < `n_members_reference`, whatever the estimator (0.4.2); a `copy_sum` row without
    the coverage columns) is `NOT_TESTABLE` with the covered share in `missing_reason` (e.g. `partial copy sum: 1 of 10
    copies covered (share 0.10)`); the number is in `estimate_before_state`, the note in `note`. Covered > reference
-   stops the export.
+   stops the export; so do (0.4.3) `n_members_reference` 0 (any estimator), a negative count, and a coverage cell that
+   holds text (an empty string or a non-number; the message names the column and the row). A cell that is NA (as the
+   engine writes it) means "not given"; a `copy_sum` row with NA coverage names the column that is NA.
 5. One row per fish x feature. Two policies, estimators or control sets for one cell are refused unless the caller names
    the combination (`selection=dict(policy=..., estimator=..., control_set=...)`, CLI `--policy`, `--estimator`,
    `--control-set`) or the input marks exactly one combination per cell `export_default = yes`. The rule used is in the
@@ -217,6 +220,10 @@ Rules of the export:
    `--count-store-md5`, `--panel-md5`), else the export stops. A fish row and an all-fish row for one cell: the LOWEST
    holds, unless the fish row says `precedence` = `fish_specific_over_all`. Gate fish not in the export, export fish
    without a gate row and gate rows matching no feature are counted in the header and listed in the manifest.
+   A gate table without any binding column (0.4.3) is UNBOUND: the CLI refuses it (`--require-bound-gate`, default ON;
+   `--no-require-bound-gate` to apply it); `export_all(require_bound_gate=False)` (library default) applies it with header
+   line `# gate: UNBOUND {no assembly_version / panel / run columns}`, quality `PASS_UNBOUND` instead of `PASS`, and the
+   maturity key `step:gate_unbound` ([EXPERIMENTAL]) on every gated file; manifest `gate_unbound`.
    A member's FAIL reaches every parent feature of that fish (`parent_feature_id`, or the family of a panel copy id):
    `call_gate` = `FAIL_MEMBER`. Rule `withhold_failed` (default): a value of a FAIL / FAIL_MEMBER gate becomes
    `NOT_TESTABLE` with the reason (`call gate FAIL: <controls>`, `member gate FAIL: n of m members (...)`); a value
@@ -227,7 +234,9 @@ Rules of the export:
    `gene_id` + `haplotype` columns, else the panel copy id `<family>|<Hap>|<gene id>|<anchor>` (anchor not read); the
    panel id is in `native_id` and `feature_crosswalk.tsv`. **Two copies of one gene on one haplotype** give one key and are
    refused; the way out is a `copy_key` column in the target table / annotation with `<Hap>:<gene id>:<contig>:<start0>`
-   for the extra copies (renaming the panel id does not change the key). A copy without any `<Hap>:<gene id>` is exported
+   for the extra copies (renaming the panel id does not change the key); the `:<contig>:<start0>` suffix must equal the
+   copy's own contig and start0 in the annotation and lie within the contig lengths when given, else refused (0.4.3).
+   A copy without any `<Hap>:<gene id>` is exported
    at level `locus` (`locus:<native id>`), so every `copy:` id parses as `<Hap>:<gene>` under the contract. The `<gene
    id>` of a copy key is the panel's annotation id (LiftOn LOC id) of THIS assembly (the provenance's
    `assembly_version`), not a key across genomes or annotations (header of the annotation and the crosswalk). Two
@@ -236,10 +245,12 @@ Rules of the export:
 8. Family, cc and population are read by name from the BroodLink covariates table (`fish_id`, `family`, `cc`,
    `population`; 0.4.0 names accepted on input). Two accepted names of one attribute in one table must hold the same
    values, else the table is refused naming both (0.4.2); with `fish_id` AND `sample` that differ, the fish column must be
-   declared (`pedigree_fish_column=`, `--pedigree-fish-column`). Fish ids with leading / trailing white space are refused
-   (never stripped). A fish (or column) that is not there gets `unassigned` (contract no-group word) with the reason in
+   declared (`pedigree_fish_column=`, `--pedigree-fish-column`). Fish ids must be printable ASCII without white space
+   and without `;` `,` `=` (0.4.3; refused naming the id and the character; never stripped or rewritten), and two fish
+   ids that would give one VCF / .fam id are refused. A fish (or column) that is not there gets `unassigned` (contract no-group word) with the reason in
    `group_reason` and is in no group row; fish not in the pedigree are counted and listed in the manifest. Near-identical
-   fish ids (case, zero padding: CGA69 / CGA069) raise a warning and are listed in the manifest; the ids are unchanged.
+   fish ids (case, zero padding: CGA69 / CGA069) raise a warning and are listed in the manifest and (0.4.3) in a header
+   line of the long table, the matrix, covariates and the group files; the ids are unchanged.
    A fish listed twice with different attributes is refused. Source path + md5 in the provenance and the covariates
    header.
 9. Maturity: each file takes the lowest label of what it holds: the policies of its rows (`MAPQ20_or_more` ->
@@ -278,10 +289,16 @@ files are written), variant calls, domain coordinates (it passes a `domain` colu
   through ([EXPERIMENTAL]); the lane WL73 tables stay the only source (next version).
 - Family membership (MRB063): `nkmer.membership.load_family_membership(path, registry=...)` is the only package entry
   for copy -> gene-family membership. The table must be a row of a registry TSV (`path`, `md5`, `copy_column`,
-  `family_column`, `id_space`, `membership_basis`); the md5 is read from the registry and compared with the file; a
-  `membership_basis` that is a label / description / name match or not stated is refused, whatever the values look
-  like; description-like key columns and values with white space are refused. `export_all(family_membership=...)`
-  takes `gene_family` of copy features from it. The cohort pilots `fc07c_cohort_gfc.py`, `fc07c_cohort_report.py`,
+  `family_column`, `id_space`, `membership_basis`, `method_reference` (0.4.3: path AND md5 of the table or run that
+  produced the membership, required for every accepted basis)); the md5 is read from the registry and compared with the
+  file; a `membership_basis` that is a label / description / name match or not stated is refused, whatever the values
+  look like; description-like key columns and values with white space are refused. Family values that read like a name
+  cannot be refused by form alone: they are counted (`n_label_form_values`) and reported. `export_all(family_membership=...)`
+  takes `gene_family` of copy features from it after reading the registry row and the file md5 again (0.4.3: a frame is
+  not trusted on its attrs; a frame that differs from the registered file is refused); copies matched / not matched go to
+  the header and the manifest (`family_membership`); 0 matched is refused; a share below `membership_min_share` (default
+  1.0) keeps the gene_family files [METHOD NOT YET CORRECT] (`step:gene_family_membership_partial`) with the reason.
+  `membership_basis` is never empty (`no gene_family values` when there are none). The cohort pilots `fc07c_cohort_gfc.py`, `fc07c_cohort_report.py`,
   `wl70_gate_c11_c19.py`, `fc07e_mapq_bins.py` (bed step) and `fc07f_panel_extension.py` (`gene_body_intervals`) still
   group by label (method under review; they warn at run time).
 
@@ -296,7 +313,7 @@ files are written), variant calls, domain coordinates (it passes a `domain` colu
 
 ## 8. Versions and compatibility
 
-`nkmer.__version__` = 0.4.2 (branch `fix/verify-2026-12-12`, fix round 2; 0.4.1 = round 1 on the same branch; 0.4.0 on `review-2026-12-08`). `ENGINE_VERSION` (written into count caches and panel manifests) stays
+`nkmer.__version__` = 0.4.3 (branch `fix/verify-2026-12-12`, closing patch after the confirmation pass; 0.4.2 = fix round 2; 0.4.1 = round 1 on the same branch; 0.4.0 on `review-2026-12-08`). `ENGINE_VERSION` (written into count caches and panel manifests) stays
 `nkmer 0.3.0 (F-C07b, 2026-11-30)`: counting and panels are unchanged, so stored counts and panels stay valid.
 Breaks against 0.3.0 are listed in `CHANGES.md` (default outputs of `dosage`; label split of `LOW_SIGNAL`; C11 rule).
 

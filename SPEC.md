@@ -220,6 +220,16 @@ result. One source: `nkmer/maturity.py`. Machine-readable copies: `docs/MATURITY
 | `step:dosage_policy_not_stated` | [EXPERIMENTAL] | the rows give no policy (empty / nan): the read policy behind the values is not stated, so its validation cannot be read (re-verify N12, 12 Dec 2026) |
 | `step:gene_family_panel_label` | [METHOD NOT YET CORRECT] | gene_family values are panel labels (LiftOn description text), not a sequence-derived membership (MRB063 / CR-87-2); every file that carries gene_family takes this label until an id-keyed membership table is registered and given through membership.load_family_membership |
 | `step:group_files_without_gate` | [EXPERIMENTAL] | no control gate table was given: group_summary / fixed_differences count values whose gate was not run (re-verify N7, 12 Dec 2026) |
+| `step:gate_unbound` | [EXPERIMENTAL] | the gate table has no binding column (assembly_version / panel / run): its PASS is written `PASS_UNBOUND`; every gated file is lowered (confirmation pass N22) |
+| `step:gene_family_membership_partial` | [METHOD NOT YET CORRECT] | a registered membership covers fewer copy features than the stated minimum share (`membership_min_share`, default 1.0); counts in the header and manifest (N20) |
+
+Family membership registry (nkmer/membership.py; N16, N20, N21): a registry row gives path, md5, copy_column, family_column,
+id_space, membership_basis and method_reference (path AND md5 of the table or run that produced the membership; required
+for every accepted basis). A basis of label / description / name / not stated is refused. Family values that read like a
+name (e.g. `aerolysin-like`) cannot be refused by their form alone, because an id can look like a word: they are counted
+(`n_label_form_values`) and the count is written in the gene_family header line and the manifest. export_all reads the
+registry row and the file md5 again (a frame is not trusted on its attrs), refuses a membership that matches 0 copy
+features, and reports copies matched / not matched.
 | `export:long` | [TESTED] | planted states: values, missing-with-reason, never 0 (tests/test_export.py) |
 | `export:matrix` | [TESTED] | pivot of the long table; planted test |
 | `export:state_matrix` | [TESTED] | pivot of the long table; planted test |

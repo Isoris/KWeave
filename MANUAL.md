@@ -131,6 +131,10 @@ python -B nkmer_cli.py export --states out/RESULT_STATE_per_fish_x_target.tsv [-
   read, never recomputed).
 - `--run-id`, `--count-store-md5`, `--panel-md5` bind the gate to the run: a gate table that carries one of these columns
   (or `assembly_version`, `panel_version`, `panel_reference_sha256`) with another value is refused.
+- A gate table must carry at least one binding column (`assembly_version`, `panel_*`, `run_id`, `count_store_md5`):
+  otherwise the export is refused (`--require-bound-gate`, default ON). `--no-require-bound-gate` applies it as UNBOUND
+  (quality `PASS_UNBOUND`, header `# gate: UNBOUND`, maturity lowered).
+- Fish ids must be printable ASCII without white space and without `;` `,` `=`; they are never rewritten.
 - `--pedigree-fish-column` names the fish column when the pedigree has both `fish_id` and `sample` with different values
   (otherwise refused).
 - Fish absent from the pedigree get `unassigned` with the reason in `covariates.tsv` `group_reason`; they are counted in
