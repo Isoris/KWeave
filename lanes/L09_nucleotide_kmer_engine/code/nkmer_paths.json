@@ -1,7 +1,10 @@
 {
- "_comment": "Paths the CLI uses when an argument is not given. Edit here; nothing is hard-coded in the code. Reference = corrected assembly fClaHyb v1.0.1, combined Gar + Mac file (hand-off from WL10 and addendum 1, 2026-11-29). reference_sha256 is the value of D:\\fClaHyb_v1.0.1_2026-11-29\\SHA256SUMS.txt: a panel built from this file is refused if the file on disk has another hash. If WL10 builds v1.0.2 (Mac LG15 masked), change path and hash here.",
- "reference": "D:\\fClaHyb_v1.0.1_2026-11-29\\fClaHyb_v1.0.1_GarMac_LG.fa",
- "reference_sha256": "3f541018de23b4140b63dd7446f765dbaba56c98ab1834a74f19ca943d84f76a",
+ "_comment": "Paths the CLI uses when an argument is not given. Edit here; nothing is hard-coded in the code. Reference = fClaHyb v1.0.2 (v1.0.1 with one Mac LG15 interval set to N; coordinates of v1.0), combined Gar + Mac file, the assembly of the cohort panels and of the ArchWeave targets (CR-87-3, verify pass 12 Dec 2026 D10; until 0.4.0 this pointed to the v1.0.1 file). reference_sha256 is the value of D:\\fClaHyb_v1.0.2_2026-11-29\\SHA256SUMS.txt (read from that file, not recomputed): a panel built from this file is refused if the file on disk has another hash. assembly / assembly_version / frame go to the provenance line of every export.",
+ "reference": "D:\\fClaHyb_v1.0.2_2026-11-29\\fClaHyb_v1.0.2_GarMac_LG.fa",
+ "reference_sha256": "38af451986484af928a2e85324e20c4b593330fcb138d913f3023cea8c9d8dd4",
+ "assembly": "fClaHyb",
+ "assembly_version": "v1.0.2",
+ "frame": "GCA_048129225.1|GCA_048129245.1",
  "haplotypes": {"Gar": "C_gar_", "Mac": "C_mac_"},
  "background": "own",
  "exclude_bed": ["F:\\data\\manuscript_ready\\_assembly\\known_assembly_duplicates_2026-10-31.bed"],
