@@ -28,6 +28,19 @@ genome, both haplotypes" is reported per panel as numbers (n_gar_words_with_Mac_
 """
 from __future__ import annotations
 
+# ##########################################################################################################################
+# MRB063 - METHOD UNDER REVIEW (re-verify of 12 Dec 2026, N17; METHOD_REVIEW_BACKLOG.tsv): FAMILY MEMBERSHIP BY LABEL.
+# gene_body_intervals (about line 310: `g[(g.fam == pid) & (g.hap == "Gar")]`) takes the gene bodies of an extra panel by
+# equality of the gene table's `fam` label with the panel id. This is a name-based grouping: it decides which gene
+# intervals enter the region list. Logic and numbers unchanged in this fix round; the id-keyed route is
+# nkmer.membership.load_family_membership (registered table).
+# ##########################################################################################################################
+import warnings as _warnings
+_MRB063 = ("family membership by label: MRB063, method under review (fc07f_panel_extension.py gene_body_intervals: gene bodies "
+           "of an extra panel selected by equality of the gene table's fam label)")
+_warnings.warn(_MRB063, UserWarning, stacklevel=1)
+print("WARNING " + _MRB063, file=__import__("sys").stderr)
+
 import json
 import os
 import sys

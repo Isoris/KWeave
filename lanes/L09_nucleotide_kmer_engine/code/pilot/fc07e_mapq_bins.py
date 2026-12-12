@@ -33,6 +33,19 @@ Normalization per interval is an AUTHOR DECISION (A1): both are written, none is
 """
 from __future__ import annotations
 
+# ##########################################################################################################################
+# MRB063 - METHOD UNDER REVIEW (re-verify of 12 Dec 2026, N17; METHOD_REVIEW_BACKLOG.tsv): FAMILY MEMBERSHIP BY DESCRIPTION
+# LABEL. The `bed` step (regions of the MAPQ-bin pass, about line 470: `t[(t.fam == lab) & (t.hap == "Gar")]`) takes the
+# gene bodies of each cohort family by EQUALITY OF THE LiftOn DESCRIPTION TEXT (FAMILIES of fc07c_cohort_gfc.py). This is
+# a name-based grouping: it decides which gene intervals enter the region list. Logic and numbers unchanged in this
+# fix round; the id-keyed route is nkmer.membership.load_family_membership (registered table).
+# ##########################################################################################################################
+import warnings as _warnings
+_MRB063 = ("family membership by description label: MRB063, method under review (fc07e_mapq_bins.py bed: gene bodies of a "
+           "cohort family selected by equality of the LiftOn description text)")
+_warnings.warn(_MRB063, UserWarning, stacklevel=1)
+print("WARNING " + _MRB063, file=__import__("sys").stderr)
+
 import argparse
 import hashlib
 import json
