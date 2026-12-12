@@ -264,9 +264,13 @@ def est_copy_sum(ctx):
     vals = [v for v in ctx["member_copy_values"] if np.isfinite(v)]
     if not vals:
         return dict(estimate=np.nan, status="NO_ELIGIBLE_MARKER", n_markers_used=0, n_regions=0)
-    return dict(estimate=float(np.sum(vals)), status="ESTIMATED", n_markers_used=0, n_regions=len(vals),
-                n_copies_covered=len(vals),
-                note=f"sum of copy values over {len(vals)} of {ctx['n_members']} copies with copy-specific markers (M130 fallback)")
+    # D3 (verify pass 12 Dec 2026): a sum over fewer copies than the group has is the dosage of those copies, not of the
+    # group: status ESTIMATED_SUBSET_OF_COPIES, as assembly_ratio without core markers
+    partial = len(vals) < ctx["n_members"]
+    return dict(estimate=float(np.sum(vals)), status="ESTIMATED_SUBSET_OF_COPIES" if partial else "ESTIMATED", n_markers_used=0,
+                n_regions=len(vals), n_copies_covered=len(vals),
+                note=f"sum of copy values over {len(vals)} of {ctx['n_members']} copies with copy-specific markers (M130 fallback)"
+                     + ("; SEQUENCE SUBSET: not the value of the whole group" if partial else ""))
 
 
 ESTIMATORS = {"direct_q": est_direct_q, "assembly_ratio": est_assembly_ratio, "copy_presence": est_copy_presence,
