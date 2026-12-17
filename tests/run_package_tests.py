@@ -24,7 +24,7 @@ TABLE = [
     ("L09s", "lanes/L09_nucleotide_kmer_engine/code",
      [["-W", "ignore", "-m", "pytest", f"tests/{t}.py", "-q", "-p", "no:cacheprovider"] for t in
       ("test_wl70_c11_c19", "test_wl70_result_state", "test_followup", "test_report_states", "test_export", "test_maturity", "test_nkmer",
-       "test_fc07b_gate", "test_fc07c_fixround")], [],
+       "test_fc07b_gate", "test_fc07c_fixround", "test_crosshap")], [],
      "pytest, one file per process; synthetic fixtures and planted fish only (no read set of a fish is opened)"),
 ]
 

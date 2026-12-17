@@ -11,7 +11,14 @@ of the sync tool are written in this repository; every other file under `lanes/`
 - Input builder `pilot/crosshap_inputs_2026-12-17.py` (md5 of every source).
 - Maturity keys `cli:crosshap`, `step:crosshap_copy_words`, `step:crosshap_array_words` ([EXPERIMENTAL]),
   `step:crosshap_label_seeded_membership` ([METHOD NOT YET CORRECT]); docs/MATURITY.tsv rewritten from the code.
-- Tests: `tests/test_crosshap.py` (planted fixtures with hand-computed answers).
+- Tests: `tests/test_crosshap.py` (planted fixtures with hand-computed answers), added to the L09s group of
+  `tests/run_package_tests.py`; full package run 17 Dec: 510 tests, all pass (docs/TEST_RESULTS_2026-12-17.tsv).
+- Performance (9f25c28): threaded genome scan, 32 hash shards with a per-(k, basis) window spill to the scratch folder,
+  pair table written in chunks; peak working set on the real run below 0.9 GB (k = 17 / 21) and 1.63 GB (k = 31, before
+  the chunked pair table).
+- First real run r1 (outside this repository, run folder `runs/kweave_crosshap/r1_2026-12-17` of WL126): 5,342 copies,
+  667 arrays, k = 17 / 21 / 31, bases gene_span and cds, controls POS+ / NEG-1 / NEG-2 written; k = 31 tables come from
+  the code between a566bca and 9f25c28 (same numbers by the equivalence tests).
 
 ## 2026-12-17: branch `fix/verify-2026-12-12`, closing fix K-N16 (not released, not pushed; version string unchanged 0.4.3)
 
