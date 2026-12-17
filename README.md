@@ -1,4 +1,13 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-white.png">
+    <img src="docs/assets/logo-transparent.png" alt="KWeave: K-mer analysis and copy dosage" width="450">
+  </picture>
+</p>
+
 # KWeave
+
+*K-mer analysis and copy dosage.*
 
 <!-- SYNC:BEGIN (written by tools/sync_from_lanes.py) -->
 > **Snapshot.** This repository is a snapshot of the WL12 lane code taken on 2026-12-08 02:52 by `tools/sync_from_lanes.py`. The lanes under `F:\data\_WL_GFC_SD_closure_2026-11-29\` stay the working copies until the author decides otherwise. File-by-file provenance: `SYNC_MANIFEST.tsv`.
