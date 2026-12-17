@@ -373,3 +373,13 @@ once; counterpart counts and shares both ways; best / reciprocal best arrays; `c
 `equal_catalogue_label` flag), `CROSSHAP_controls_*.tsv` and `CROSSHAP_controls_all.tsv` (POS+, NEG-1, NEG-2, ID_FLAG with
 n and denominator), `CROSSHAP_k_sensitivity_array_pairs.tsv.gz` (k side by side), `CASE_<TRIM|CTL|GFC139>_*`,
 `heldout_NLR/`, `DONE_<basis>_k<k>.json`, `NEG2_<basis>.json`, `CROSSHAP_run_summary.json`.
+
+Added by the check of r1 (existing columns keep name, place and meaning; new ones follow them):
+- copy pairs: `jaccard_nonrepeat`, `mac_is_best_of_gar_*`, `gar_is_best_of_mac_*`, `reciprocal_best_*`, `best_tie_*`, `state_*`
+  with `*` = `nonrepeat` and `specific`; array pairs the same with `mac_is_best_array_of_gar_*`, `gar_is_best_array_of_mac_*`,
+  `reciprocal_best_array_*`, plus `state_reason`. Flags are `yes` / `no`, or NA when one unit has no such word (see `state_*`).
+- copies and arrays: `n_words_nonrepeat`, `best_partner_nonrepeat` (arrays: `best_array_nonrepeat`), `best_jaccard_nonrepeat`,
+  `n_best_ties_*`, `best_is_reciprocal_*`, `state_*`, `state_reason_*`.
+- array-level rows: `array_membership_basis`. `NOT_TESTABLE` array pairs have NA measures. The k-sensitivity table has
+  `state_k<k>` and `state_reason_k<k>`.
+- `NEG2_<basis>.json` is now an object with `code` and `rows`.

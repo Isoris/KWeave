@@ -24,8 +24,14 @@ Rules (fixed before any result was computed; SETTINGS below and SPEC.md section 
   * multiplicity = occurrences of a word in one copy's basis sequence; coverage = share of the copy's valid bases
     covered by windows of the words in question.
   * best partner = largest Jaccard (distinct words), ties kept; reciprocal best = each is in the other's best set.
+  * the best / reciprocal best partner is given three times, in separate columns: on all words (no suffix, largest
+    Jaccard), on non-repeat words (`_nonrepeat`, largest Jaccard of the words without a soft-masked occurrence in the unit)
+    and on specific words (`_specific`, largest number of shared specific words). A unit without such words is
+    NOT_TESTABLE for that word set, with the reason; it gets no best partner.
   * missing is never 0: a copy without a testable window is NOT_TESTABLE with its reason; a testable copy without any
-    shared word is NOT_FOUND ("not found among the copies of the other haplotype in this run").
+    shared word is NOT_FOUND ("not found among the copies of the other haplotype in this run"). An array pair in which
+    one array has no testable copy is NOT_TESTABLE and its measures are missing (NA), not 0.
+  * array rows carry the column `array_membership_basis`: the arrays are label-seeded [METHOD NOT YET CORRECT].
   * the same native id on both haplotypes is never evidence: such pairs carry `equal_native_id = yes {not used}`.
 """
 from __future__ import annotations
@@ -34,6 +40,7 @@ import gzip
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -62,6 +69,17 @@ SETTINGS = dict(
     bitset_bits=29,
     scan_threads=3,                   # speed only; counts do not depend on it (tested)
 )
+# Pass / fail rules of the negative controls, fixed and committed on 17 Dec 2026 before the r2 tables were made. Both are the
+# usual 5 % error rate, not a fitted value. The r1 numbers (chance pairs per k; a few unrelated reciprocal best arrays) were
+# already known from the check of r1; no other value was tried.
+CONTROL_RULES = dict(
+    neg1_max_false_link_share=0.05,   # NEG-1 asks what the array table is used for: of the reciprocal best array pairs with known
+                                      # labels, at most 5 % may join two arrays that have no family label in common
+    neg2_max_chance_share=0.05,       # NEG-2, decoy rule: copy pairs with >= 1 shared word among the shuffled copies / among the
+                                      # real copies (same copies, same k), at most 5 %
+)
+ARRAY_MEMBERSHIP = "label_seeded [METHOD NOT YET CORRECT]"
+COPY_LEVEL_ROW = "not applicable {copy-level row}"
 TOOL = "KWeave nkmer.crosshap"
 MATURITY_COPY = "[EXPERIMENTAL]"
 REASON_COPY = ("new code (17 Dec 2026): planted fixtures pass; not validated against an independent answer; k values and "
@@ -440,6 +458,7 @@ class CrossHap:
             self.flag_off[i + 1] = self.flag_off[i] + (cs.codes.size if cs is not None else 0)
         self.flags = np.zeros(int(self.flag_off[-1]), np.uint8)
         # arrays
+        self.membership = arrays[["cluster_id", "copy_id"]].copy()      # whole table: family labels carried by a copy
         arrays = arrays[arrays["copy_id"].isin(set(self.copies["copy_id"]))].copy()
         idx_of = {c: i for i, c in enumerate(self.copies["copy_id"])}
         arrays["ci"] = arrays["copy_id"].map(idx_of)
@@ -701,7 +720,8 @@ def pair_coverage(cs_a, cs_b, k):
 # ------------------------------------------------------------------------------------------------ best partners
 def best_sets(S, n_a, n_b, testable_a, testable_b):
     """Jaccard matrix from shared counts S (a x b) and word counts; best partner set per row and per column (ties kept,
-    only where the best Jaccard is > 0). Returns (J, best_row: list of arrays, best_col: list of arrays)."""
+    only where the best Jaccard is > 0). J is NaN (missing, not 0) in the rows / columns of units that are not testable.
+    Returns (J, best_row: list of arrays, best_col: list of arrays)."""
     S = S.astype(np.float64)
     U = n_a[:, None].astype(np.float64) + n_b[None, :] - S
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -715,6 +735,8 @@ def best_sets(S, n_a, n_b, testable_a, testable_b):
         best_row.append(np.flatnonzero(J[i] == mr[i]) if mr[i] > 0 else np.zeros(0, np.int64))
     for j in range(J.shape[1]):
         best_col.append(np.flatnonzero(J[:, j] == mc[j]) if mc[j] > 0 else np.zeros(0, np.int64))
+    J[~testable_a, :] = np.nan
+    J[:, ~testable_b] = np.nan
     return J, best_row, best_col
 
 
@@ -730,7 +752,322 @@ def best_by_count(S, testable_a, testable_b):
     return br, bc
 
 
+WORD_SETS = ("all", "nonrepeat", "specific")
+WORD_SET_TEXT = {"nonrepeat": "word outside soft-masked repeat", "specific": "specific word"}
+COPY_FLAGS = ("mac_is_best_of_gar", "gar_is_best_of_mac", "reciprocal_best")
+ARRAY_FLAGS = ("mac_is_best_array_of_gar", "gar_is_best_array_of_mac", "reciprocal_best_array")
+
+
+class WordSetBest:
+    """Best and reciprocal best partners of one word set, from the list of unit pairs with their shared words.
+
+    pi, pj: row (Gar) and column (Mac) index per pair; shared: shared words of this set; n_a, n_b: words of this set per
+    unit; ta, tb: the unit has >= 1 word of this set. rule: 'jaccard' or 'count'. Ties are kept (n_ties_*)."""
+
+    def __init__(self, name, pi, pj, shared, n_a, n_b, ta, tb, rule="jaccard"):
+        self.name, self.rule = name, rule
+        self.pi, self.pj = np.asarray(pi, np.int64), np.asarray(pj, np.int64)
+        self.shared = np.asarray(shared, np.int64)
+        self.n_a, self.n_b = np.asarray(n_a, np.int64), np.asarray(n_b, np.int64)
+        self.ta, self.tb = np.asarray(ta, bool), np.asarray(tb, bool)
+        self.testable = self.ta[self.pi] & self.tb[self.pj]
+        self.found = self.testable & (self.shared > 0)
+        if rule == "jaccard":
+            u = self.n_a[self.pi].astype(np.float64) + self.n_b[self.pj] - self.shared
+            self.score = np.where(self.found, self.shared / np.maximum(u, 1.0), 0.0)
+        else:
+            self.score = np.where(self.found, self.shared, 0).astype(np.float64)
+        f = self.found
+        self.max_a, self.max_b = np.zeros(self.ta.size), np.zeros(self.tb.size)
+        np.maximum.at(self.max_a, self.pi[f], self.score[f])
+        np.maximum.at(self.max_b, self.pj[f], self.score[f])
+        self.best_of_a = f & (self.score == self.max_a[self.pi])
+        self.best_of_b = f & (self.score == self.max_b[self.pj])
+        self.reciprocal = self.best_of_a & self.best_of_b
+        self.n_ties_a = np.bincount(self.pi[self.best_of_a], minlength=self.ta.size)
+        self.n_ties_b = np.bincount(self.pj[self.best_of_b], minlength=self.tb.size)
+
+    def pair_columns(self, rows, word, names):
+        """Columns of the pair rows `rows` (index array). word: text of the word set; names: column names (mac best of gar,
+        gar best of mac, reciprocal best). A pair with a unit without such words gets NA and NOT_TESTABLE."""
+        a, b, t = self.pi[rows], self.pj[rows], self.testable[rows]
+        sfx = "_" + self.name
+        out = {}
+        if self.rule == "jaccard":
+            out["jaccard" + sfx] = np.where(t, self.score[rows], np.nan)
+        for n, m in zip(names, (self.best_of_a, self.best_of_b, self.reciprocal)):
+            out[n + sfx] = np.where(t, np.where(m[rows], "yes", "no"), None)
+        ba, bb = self.best_of_a[rows], self.best_of_b[rows]
+        ta_, tb_ = np.where(ba, self.n_ties_a[a], 0), np.where(bb, self.n_ties_b[b], 0)
+        tie = np.full(len(a), None, object)
+        tie[ba | bb] = "no"
+        for i in np.flatnonzero((ta_ > 1) | (tb_ > 1)):
+            txt = ([f"{ta_[i]} Mac units tied for the Gar unit"] if ta_[i] > 1 else []) + ([f"{tb_[i]} Gar units tied for the Mac unit"] if tb_[i] > 1 else [])
+            tie[i] = "yes {" + "; ".join(txt) + "}"
+        out["best_tie" + sfx] = tie
+        na, nb = ~self.ta[a], ~self.tb[b]
+        st = np.where(self.found[rows], "SHARED_WORDS_FOUND", "NOT_FOUND").astype(object)
+        st[na & ~nb] = "NOT_TESTABLE {no %s in the Gar unit}" % word
+        st[nb & ~na] = "NOT_TESTABLE {no %s in the Mac unit}" % word
+        st[na & nb] = "NOT_TESTABLE {no %s in either unit}" % word
+        out["state" + sfx] = st
+        return out
+
+    def unit_columns(self, side, ids_other, word, unit_word, reason):
+        """Columns per unit of one side (0 = Gar, 1 = Mac): partner ids, score, ties, reciprocal, state and reason.
+        reason: the unit's own NOT_TESTABLE reason ('' when it is testable on all words)."""
+        own, oth = (self.pi, self.pj) if side == 0 else (self.pj, self.pi)
+        best = self.best_of_a if side == 0 else self.best_of_b
+        t, mx, nt = (self.ta, self.max_a, self.n_ties_a) if side == 0 else (self.tb, self.max_b, self.n_ties_b)
+        r = np.flatnonzero(best)
+        r = r[np.lexsort((oth[r], own[r]))]
+        cut = np.searchsorted(own[r], np.arange(t.size + 1))
+        rec = np.zeros(t.size, bool)
+        rec[own[self.reciprocal]] = True
+        sfx = "_" + self.name
+        rows = []
+        for i in range(t.size):
+            if not t[i]:
+                rows.append({"state" + sfx: "NOT_TESTABLE", "state_reason" + sfx: reason[i] or f"no {word} in this {unit_word}"})
+                continue
+            b = oth[r[cut[i]:cut[i + 1]]]
+            d = {"n_best_ties" + sfx: int(nt[i]), "best_is_reciprocal" + sfx: "yes" if rec[i] else "no",
+                 "state" + sfx: "SHARED_WORDS_FOUND" if b.size else "NOT_FOUND",
+                 "state_reason" + sfx: "" if b.size else f"no shared {word} found with any {unit_word} of the other haplotype in this run"}
+            if self.rule == "jaccard":
+                d["best_partner" + sfx] = _ids(ids_other, b, 20) if b.size else f"none {{no shared {word} found}}"
+                d["best_jaccard" + sfx] = float(mx[i]) if b.size else np.nan
+            rows.append(d)
+        cols = (["best_partner" + sfx, "best_jaccard" + sfx] if self.rule == "jaccard" else []) + [
+            c + sfx for c in ("n_best_ties", "best_is_reciprocal", "state", "state_reason")]
+        f = pd.DataFrame(rows, columns=cols)
+        f["n_best_ties" + sfx] = f["n_best_ties" + sfx].astype("Int64")
+        return f
+
+
+def word_sets(pi, pj, shared, nonrep, spec, n_a, n_b, rep_a, rep_b, spec_a, spec_b, ta, tb):
+    """{word set: WordSetBest}. spec_a / spec_b: specific words per unit (only used as: is there any)."""
+    nra, nrb = np.where(ta, n_a - rep_a, 0), np.where(tb, n_b - rep_b, 0)
+    return {"all": WordSetBest("all", pi, pj, shared, n_a, n_b, ta, tb),
+            "nonrepeat": WordSetBest("nonrepeat", pi, pj, nonrep, nra, nrb, nra > 0, nrb > 0),
+            "specific": WordSetBest("specific", pi, pj, spec, spec_a, spec_b, ta & (spec_a > 0), tb & (spec_b > 0), rule="count")}
+
+
+def restricted_pair_columns(ws, rows, names):
+    out = {}
+    for w in ("nonrepeat", "specific"):
+        out.update(ws[w].pair_columns(rows, WORD_SET_TEXT[w], names))
+    return out
+
+
+def restricted_unit_columns(ws, ids_a, ids_b, reason_a, reason_b, unit_word):
+    """Unit columns of the non-repeat and specific word sets, Gar units first, then Mac units (the order of the tables)."""
+    parts = []
+    for side, oth, reason in ((0, ids_b, reason_a), (1, ids_a, reason_b)):
+        t, n = (ws["all"].ta, ws["nonrepeat"].n_a) if side == 0 else (ws["all"].tb, ws["nonrepeat"].n_b)
+        nn = pd.Series(n, dtype="Int64")
+        nn[~t] = pd.NA
+        parts.append(pd.concat([pd.DataFrame({"n_words_nonrepeat": nn})]
+                               + [ws[w].unit_columns(side, oth, WORD_SET_TEXT[w], unit_word, reason) for w in ("nonrepeat", "specific")], axis=1))
+    return pd.concat(parts, ignore_index=True)
+
+
+def finish_array_pairs(ap, t_a, t_b, aws):
+    """State, reason and the restricted best columns of the array-pair rows. A pair in which one array has no testable
+    copy is NOT_TESTABLE and every measure of the pair is missing (NA), never 0. t_a / t_b: testable flag per row."""
+    ap = ap.copy()
+    bad = ~(t_a & t_b)
+    if bad.any():
+        first = list(ap.columns).index("n_shared")
+        measures = [c for c in ap.columns[first:] if c not in ("catalogue_pair", "equal_catalogue_label", "state")]
+        for c, m in [("n_words_gar", ~t_a), ("n_words_mac", ~t_b)] + [(c, bad) for c in measures]:
+            if m.any():
+                v = ap[c].astype(object).to_numpy(copy=True)
+                v[m] = pd.NA
+                ap[c] = v
+    found = aws["all"].found
+    ap["state"] = np.where(bad, "NOT_TESTABLE", np.where(found, "SHARED_WORDS_FOUND", "NOT_FOUND"))
+    why = np.where(~t_a & ~t_b, "no member copy is testable in this basis on either haplotype",
+                   np.where(~t_a, "no member copy of the Gar array is testable in this basis", "no member copy of the Mac array is testable in this basis"))
+    ap["state_reason"] = np.where(bad, why, np.where(found, "", "no shared word found between the two arrays"))
+    for c, v in restricted_pair_columns(aws, np.arange(len(ap)), ARRAY_FLAGS).items():
+        ap[c] = v
+    ap["array_membership_basis"] = ARRAY_MEMBERSHIP
+    return ap
+
+
+def finish_arrays(at, aws, arr_a, arr_b):
+    """Restricted best columns and the membership column of the array table (Gar arrays first, then Mac arrays)."""
+    no_test = "no member copy is testable in this basis"
+    extra = restricted_unit_columns(aws, arr_a, arr_b, np.where(aws["all"].ta, "", no_test), np.where(aws["all"].tb, "", no_test), "array")
+    at = pd.concat([at.reset_index(drop=True), extra.rename(columns={"best_partner_nonrepeat": "best_array_nonrepeat"})], axis=1)
+    at["array_membership_basis"] = ARRAY_MEMBERSHIP
+    return at
+
+
+# ------------------------------------------------------------------------------------------------ controls
+def carried_labels(membership, label_of):
+    """{array: set of the catalogue labels of every array that any of its member copies belongs to}."""
+    m = membership[["cluster_id", "copy_id"]].drop_duplicates()
+    by_copy, out = {}, {}
+    for a, c in zip(m["cluster_id"], m["copy_id"]):
+        if label_of.get(a, ""):
+            by_copy.setdefault(c, set()).add(label_of[a])
+    for a, c in zip(m["cluster_id"], m["copy_id"]):
+        out.setdefault(a, set()).update(by_copy.get(c, ()))
+    return out
+
+
+def neg1_pair_classes(arr_a, arr_b, label_of, carried):
+    """Boolean matrices (Gar arrays x Mac arrays): same = equal family label; clean = different labels and no member copy of
+    either array carries a family label of the other; mixed = different labels, but a label is carried on both sides; held =
+    one array is a held-out case or holds a copy with a held-out label (in none of the other three)."""
+    prefixes = tuple(p for v in HELDOUT_PREFIXES.values() for p in v)
+    held_labels = {l for a, l in label_of.items() if l and a.startswith(prefixes)}
+    lab, car, held = [], [], []
+    for arr in (arr_a, arr_b):
+        lab.append(np.array([label_of.get(x, "") for x in arr], object))
+        car.append([set(carried.get(x, ())) | ({l} if l else set()) for x, l in zip(arr, lab[-1])])
+        held.append(np.array([x.startswith(prefixes) or bool(c & held_labels) for x, c in zip(arr, car[-1])], bool))
+    pos = {l: i for i, l in enumerate(sorted(set().union(*car[0], *car[1])))}
+    inc = []
+    for c in car:
+        M = np.zeros((len(c), len(pos)), np.int64)
+        for i, x in enumerate(c):
+            M[i, [pos[l] for l in x]] = 1
+        inc.append(M)
+    common = (inc[0] @ inc[1].T) > 0
+    h = held[0][:, None] | held[1][None, :]
+    known = (lab[0] != "")[:, None] & (lab[1] != "")[None, :] & ~h
+    equal = lab[0][:, None] == lab[1][None, :]
+    return dict(same=known & equal, clean=known & ~equal & ~common, mixed=known & ~equal & common, held=h)
+
+
+def control_table(k, basis, cws, aws, loc_of, side, loc, testable, reason, anchor_pairs, arr_a, arr_b, Cat, n_cat_given, n_cat_missing,
+                  label_of, membership, eq_n, eq_rbh, n_pair_rows):
+    """POS+, NEG-1 and ID_FLAG rows of one (k, basis); a full run and a derived run use this same function."""
+    controls = []
+    qf = lambda x, p: float(np.quantile(x, p)) if x.size else float("nan")
+    # POS+: anchor pairs as reciprocal best copies, on each word set
+    if anchor_pairs is not None:
+        nb = int(cws["all"].tb.size)
+        want = sorted({int(loc[loc_of[r.copy_gar]]) * nb + int(loc[loc_of[r.copy_mac]]) for r in anchor_pairs.itertuples(index=False)
+                       if r.copy_gar in loc_of and r.copy_mac in loc_of and side[loc_of[r.copy_gar]] == 0 and side[loc_of[r.copy_mac]] == 1})
+        keys = cws["all"].pi * nb + cws["all"].pj
+        row_of = {int(keys[r]): int(r) for r in np.flatnonzero(np.isin(keys, np.array(want, np.int64)))}
+        for scope, sub in anchor_pairs.groupby("scope"):
+            for name in WORD_SETS:
+                w = cws[name]
+                n_test, n_rbh = 0, 0
+                detail = []
+                for r in sub.itertuples(index=False):
+                    if r.copy_gar not in loc_of or r.copy_mac not in loc_of:
+                        detail.append(f"{r.pair_id}: copy not in the run")
+                        continue
+                    ga_, gb_ = loc_of[r.copy_gar], loc_of[r.copy_mac]
+                    if not (testable[ga_] and testable[gb_]):
+                        detail.append(f"{r.pair_id}: NOT_TESTABLE ({reason[ga_] or reason[gb_]})")
+                        continue
+                    i, j = int(loc[ga_]), int(loc[gb_])
+                    if not (w.ta[i] and w.tb[j]):
+                        detail.append(f"{r.pair_id}: NOT_TESTABLE (no {WORD_SET_TEXT[name]} in the {'Gar' if not w.ta[i] else 'Mac'} copy)")
+                        continue
+                    n_test += 1
+                    x = row_of.get(i * nb + j)
+                    rb = x is not None and bool(w.reciprocal[x])
+                    n_rbh += int(rb)
+                    n_sh = 0 if x is None else int(w.shared[x])
+                    if name == "all":
+                        txt = (f"shared {n_sh}, jaccard {0 if x is None else w.score[x]:.4g}, "
+                               f"specific {0 if x is None else int(cws['specific'].shared[x])}, ")
+                    else:
+                        txt = f"shared {name} words {n_sh}, "
+                    detail.append(f"{r.pair_id}: {txt}reciprocal best {'yes' if rb else 'no'} (ties gar {w.n_ties_a[i]}, mac {w.n_ties_b[j]})")
+                controls.append(dict(control="POS+", scope=f"anchor_{scope}" + ("" if name == "all" else f"_{name}"), k=k, basis_family=basis,
+                                     question="CopyWeave accepted anchor pairs come out as reciprocal best copies "
+                                              + ("(Jaccard, ties kept)" if name == "all" else f"({name} words, ties kept)"),
+                                     n=n_rbh, denominator=n_test, n_given=len(sub), value=(n_rbh / n_test if n_test else np.nan),
+                                     expected="all", result=("pass" if n_test and n_rbh == n_test else ("not testable" if not n_test else "fail")),
+                                     detail="; ".join(detail), array_membership_basis=COPY_LEVEL_ROW))
+    # NEG-1: arrays of other families (catalogue labels define the control set only, never evidence)
+    a = aws["all"]
+    tt = a.ta[:, None] & a.tb[None, :]
+    cls = {n: m & tt for n, m in neg1_pair_classes(arr_a, arr_b, label_of, carried_labels(membership, label_of)).items()}
+    shape = (len(arr_a), len(arr_b))
+    JA, QA = np.zeros(shape), np.zeros(shape, np.int64)
+    JA[a.pi, a.pj] = a.score
+    QA[a.pi, a.pj] = a.shared
+    contm = np.maximum(QA / np.maximum(a.n_a[:, None], 1), QA / np.maximum(a.n_b[None, :], 1))
+    rba = {}
+    for name in WORD_SETS:
+        w = aws[name]
+        rba[name] = np.zeros(shape, bool)
+        rba[name][w.pi[w.reciprocal], w.pj[w.reciprocal]] = True
+    catm = Cat & tt & ~cls["held"]
+    jc, jd = JA[catm], JA[cls["clean"]]
+    q99, jmax = qf(jd, 0.99), qf(jd, 1.0)
+    note = "held-out arrays excluded"
+    for scope, m, what in (
+            ("array_pairs_other_family", cls["clean"], "sharing between arrays of different catalogue families without a member copy that carries a "
+             "family label of the other array (labels define the control set only)"),
+            ("array_pairs_mixed_label", cls["mixed"], "array pairs of different catalogue labels that have a family label in common through member "
+             "copies: not a negative set, reported separately")):
+        x, c = JA[m], contm[m]
+        txt = (f"jaccard q50 {qf(x, .5):.4g}, q90 {qf(x, .9):.4g}, q95 {qf(x, .95):.4g}, q99 {qf(x, .99):.4g}, max {qf(x, 1.0):.4g}; "
+               f"max containment q99 {qf(c, .99):.4g}, max {qf(c, 1.0):.4g}; reciprocal best arrays {int((rba['all'] & m).sum())} (all words), "
+               f"{int((rba['nonrepeat'] & m).sum())} (nonrepeat), {int((rba['specific'] & m).sum())} (specific); {note}")
+        if scope == "array_pairs_other_family":
+            txt += (f"; catalogue pairs compared {int(catm.sum())} of {int(Cat.sum())} placed ({n_cat_given} given, {n_cat_missing} not in the run): "
+                    f"jaccard median {qf(jc, .5):.4g}, above NEG-1 q99 {int((jc > q99).sum())}, above NEG-1 max {int((jc > jmax).sum())}, "
+                    f"reciprocal best arrays {int((rba['all'] & catm).sum())}")
+        controls.append(dict(control="NEG-1", scope=scope, k=k, basis_family=basis, question=what, n=int((x > 0).sum()), denominator=int(x.size),
+                             n_given=np.nan, value=qf(x, .99), expected="reported (value = jaccard q99)", result="reported", detail=txt,
+                             array_membership_basis=ARRAY_MEMBERSHIP))
+    lim = CONTROL_RULES["neg1_max_false_link_share"]
+    for name in WORD_SETS:
+        bad = rba[name] & cls["clean"]
+        n_bad, n_same = int(bad.sum()), int((rba[name] & cls["same"]).sum())
+        den = n_bad + n_same
+        share = n_bad / den if den else np.nan
+        lst = "; ".join(f"{arr_a[i]}|{arr_b[j]}" for i, j in zip(*np.nonzero(bad)))
+        controls.append(dict(control="NEG-1", scope="reciprocal_best_arrays_other_family" + ("" if name == "all" else f"_{name}"), k=k, basis_family=basis,
+                             question=f"share of the reciprocal best array pairs ({name} words) that join two arrays without a family label in common",
+                             n=n_bad, denominator=den, n_given=np.nan, value=share, expected=f"<= {lim}",
+                             result=("not testable" if not den else ("pass" if share <= lim else "fail")),
+                             detail=f"same label {n_same}, no label in common {n_bad}, mixed-label pairs left out {int((rba[name] & cls['mixed']).sum())}; {note}"
+                                    + (f"; pairs: {lst}" if lst else ""), array_membership_basis=ARRAY_MEMBERSHIP))
+    controls.append(dict(control="ID_FLAG", scope="copy_pairs_equal_native_id", k=k, basis_family=basis,
+                         question="copy pairs with the same native id on both haplotypes (flagged, never used); denominator = written pair rows",
+                         n=eq_n, denominator=n_pair_rows, value=np.nan, expected="reported", result="reported", n_given=np.nan,
+                         detail=f"of these, reciprocal best {eq_rbh}", array_membership_basis=COPY_LEVEL_ROW))
+    return pd.DataFrame(controls)
+
+
 # ------------------------------------------------------------------------------------------------ provenance / writing
+def code_state():
+    """Commit of the code that runs and the state of its git tree: 'clean', 'dirty' (any changed or untracked file) or
+    'unknown' (not a git tree)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    git = lambda *a: subprocess.run(["git", "--no-optional-locks", "-c", "safe.directory=*", "-C", here, *a], capture_output=True, text=True, timeout=120)
+    try:
+        c, s = git("rev-parse", "HEAD"), git("status", "--porcelain")
+    except (OSError, subprocess.SubprocessError):
+        return dict(commit="unknown", tree="unknown", n_changed_files=None)
+    if c.returncode or s.returncode:
+        return dict(commit="unknown", tree="unknown", n_changed_files=None)
+    n = len([x for x in s.stdout.splitlines() if x.strip()])
+    return dict(commit=c.stdout.strip(), tree="dirty" if n else "clean", n_changed_files=n)
+
+
+def require_clean_tree(allow_dirty=False):
+    """The code record for the headers. A run from a tree that is not clean is refused unless allow_dirty is given; the
+    flag is part of the record."""
+    st = code_state()
+    if st["tree"] != "clean" and not allow_dirty:
+        raise RuntimeError(f"the code tree is {st['tree']} (commit {st['commit']}): commit first, or give --allow-dirty (written into every header)")
+    return dict(st, allow_dirty_flag=bool(allow_dirty))
+
+
 def md5_file(path, chunk=1 << 22):
     h = hashlib.md5()
     with open(path, "rb") as fh:
@@ -875,6 +1212,9 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
     nonrep = P["nonrep"][pi, pj]
     spec = P["spec"][pi, pj]
     nonfam = P["nonfam"][pi, pj]
+    C = eng.C
+    cws = word_sets(pi, pj, shared, nonrep, spec, nwa, nwb, C["n_words_in_repeat"][ia], C["n_words_in_repeat"][ib],
+                    C["n_words_specific_own"][ia], C["n_words_specific_own"][ib], ta, tb)
     # bp coverage of selected pairs (best partners with <= coverage_ties_max ties, and anchor pairs)
     sel = set()
     for i, b in enumerate(br):
@@ -938,7 +1278,8 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
             "equal_native_id": yn(nat[ga_] == nat[gb_], "yes {not used as evidence}"),
             "in_catalogue_array_pair": yn(CatCopy[a_, b_], "yes {tag only}"),
             "coverage_gar_by_shared": ca[rows].astype(float), "coverage_mac_by_shared": cb[rows].astype(float),
-            "coverage_state": yn(~np.isnan(ca[rows]), "computed", cov_text)})
+            "coverage_state": yn(~np.isnan(ca[rows]), "computed", cov_text),
+            **restricted_pair_columns(cws, rows, COPY_FLAGS)})
         return f
 
     keep_rows = np.flatnonzero(~repeat_only)
@@ -1009,7 +1350,8 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
             row["state"] = "SHARED_WORDS_FOUND" if n_partner[gidx] > 0 else "NOT_FOUND"
             row["state_reason"] = "" if n_partner[gidx] > 0 else "no shared word with any copy of the other haplotype in this run (not found)"
             rows.append(row)
-    copy_tab = pd.DataFrame(rows)
+    copy_tab = pd.concat([pd.DataFrame(rows), restricted_unit_columns(cws, [ids[g] for g in ia], [ids[g] for g in ib], [eng.reason[g] for g in ia],
+                                                                      [eng.reason[g] for g in ib], "copy")], axis=1)
     # ---- arrays
     Q = eng.Q
     nAw, nBw = eng.A[0]["n_words"], eng.A[1]["n_words"]
@@ -1061,7 +1403,9 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
     la = np.array([lab.get(x, "") for x in arr_a], object)
     lb = np.array([lab.get(x, "") for x in arr_b], object)
     apairs["equal_catalogue_label"] = np.where((la[ai] == lb[aj]) & (la[ai] != ""), "yes {label, not used as evidence}", "no")
-    apairs["state"] = np.where(~(tA[ai] & tB[aj]), "NOT_TESTABLE", np.where(qa > 0, "SHARED_WORDS_FOUND", "NOT_FOUND"))
+    aws = word_sets(ai, aj, qa, qnonrep, qspec, nAw, nBw, eng.A[0]["n_words_in_repeat"], eng.A[1]["n_words_in_repeat"],
+                    MemA @ C["n_words_specific_own"][ia], MemB @ C["n_words_specific_own"][ib], tA, tB)
+    apairs = finish_array_pairs(apairs, tA[ai], tB[aj], aws)
     arows = []
     for side, aids, nW_, best, bests, cnt_mem, cnt_test, Jm in ((0, arr_a, nAw, abr, absr, n_mem_a, n_test_a, JA), (1, arr_b, nBw, abc, absc, n_mem_b, n_test_b, JA.T)):
         other = arr_b if side == 0 else arr_a
@@ -1089,61 +1433,15 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
                         "state": "SHARED_WORDS_FOUND" if b.size else "NOT_FOUND",
                         "state_reason": "" if b.size else "no shared word with any array of the other haplotype in this run (not found)"})
             arows.append(row)
-    array_tab = pd.DataFrame(arows)
+    array_tab = finish_arrays(pd.DataFrame(arows), aws, arr_a, arr_b)
     # ---- controls
-    controls = []
-    if anchor_pairs is not None:
-        for scope, sub in anchor_pairs.groupby("scope"):
-            n_given = len(sub)
-            n_test, n_rbh = 0, 0
-            detail = []
-            for r in sub.itertuples(index=False):
-                if r.copy_gar not in loc_of or r.copy_mac not in loc_of:
-                    detail.append(f"{r.pair_id}: copy not in the run")
-                    continue
-                ga_, gb_ = loc_of[r.copy_gar], loc_of[r.copy_mac]
-                if not (eng.testable[ga_] and eng.testable[gb_]):
-                    detail.append(f"{r.pair_id}: NOT_TESTABLE ({eng.reason[ga_] or eng.reason[gb_]})")
-                    continue
-                n_test += 1
-                i, j = eng.loc[ga_], eng.loc[gb_]
-                rb = bool(BestA[i, j] and BestB[i, j])
-                n_rbh += int(rb)
-                detail.append(f"{r.pair_id}: shared {int(Sall[i, j])}, jaccard {J[i, j]:.4g}, specific {int(P['spec'][i, j])}, "
-                              f"reciprocal best {'yes' if rb else 'no'} (ties gar {br[i].size}, mac {bc[j].size})")
-            controls.append(dict(control="POS+", scope=f"anchor_{scope}", k=k, basis_family=basis,
-                                 question="CopyWeave accepted anchor pairs come out as reciprocal best copies (Jaccard, ties kept)",
-                                 n=n_rbh, denominator=n_test, n_given=n_given, value=(n_rbh / n_test if n_test else np.nan),
-                                 expected="all", result=("pass" if n_test and n_rbh == n_test else ("not testable" if not n_test else "fail")),
-                                 detail="; ".join(detail)))
-    # NEG-1: arrays of other families (catalogue labels used only to define the control set, never as evidence)
-    known = (la[:, None] != "") & (lb[None, :] != "")
-    diff = known & (la[:, None] != lb[None, :]) & tA[:, None] & tB[None, :]
-    jd = JA[diff]
-    contm = np.maximum(Q["all"] / np.maximum(nAw[:, None], 1), Q["all"] / np.maximum(nBw[None, :], 1))
-    contd = contm[diff]
-    qf = lambda x, p: float(np.quantile(x, p)) if x.size else float("nan")
-    catm = Cat & tA[:, None] & tB[None, :]
-    jc = JA[catm]
-    q99 = qf(jd, 0.99)
-    jmax = float(jd.max()) if jd.size else float("nan")
-    controls.append(dict(control="NEG-1", scope="array_pairs_other_family", k=k, basis_family=basis,
-                         question="sharing between arrays of different catalogue families (background of array sharing; labels define the control set only)",
-                         n=int((jd > 0).sum()), denominator=int(jd.size), value=q99, expected="reported", result="reported", n_given=n_cat_given,
-                         detail=(f"jaccard q50 {qf(jd, .5):.4g}, q90 {qf(jd, .9):.4g}, q95 {qf(jd, .95):.4g}, q99 {q99:.4g}, max {jmax:.4g}; "
-                                 f"max containment q99 {qf(contd, .99):.4g}, max {(contd.max() if contd.size else float('nan')):.4g}; "
-                                 f"catalogue pairs testable {int(catm.sum())} of {int(Cat.sum())} placed ({n_cat_given} given, {len(cat_missing)} not in the run): "
-                                 f"jaccard median {qf(jc, .5):.4g}, above NEG-1 q99 {int((jc > q99).sum())}, above NEG-1 max {int((jc > jmax).sum())}, "
-                                 f"reciprocal best arrays {int((ABest & BBest & catm).sum())}")))
-    controls.append(dict(control="ID_FLAG", scope="copy_pairs_equal_native_id", k=k, basis_family=basis,
-                         question="copy pairs with the same native id on both haplotypes (flagged, never used); denominator = written pair rows",
-                         n=eq_n, denominator=int(keep_rows.size), value=np.nan, expected="reported", result="reported", n_given=np.nan,
-                         detail=f"of these, reciprocal best {eq_rbh}"))
+    controls = control_table(k, basis, cws, aws, loc_of, eng.side, eng.loc, eng.testable, eng.reason, anchor_pairs, arr_a, arr_b, Cat, n_cat_given,
+                             len(cat_missing), lab, eng.membership, eq_n, eq_rbh, int(keep_rows.size))
     summary = dict(k=k, basis=basis, n_pairs_with_shared_word=int(n_pairs_total), size_rule=size_rule,
                    n_pairs_written=int((~repeat_only).sum()), catalogue_pairs_not_in_run=cat_missing, n_coverage_pairs=len(cov),
                    n_copies=len(cp), n_testable=int(eng.testable.sum()), timings={str(a): round(b, 1) for a, b in eng.timings.items()})
     return dict(copies=copy_tab, pairs=pairs, arrays=array_tab, array_pairs=apairs,
-                controls=pd.DataFrame(controls), summary=summary)
+                controls=controls, summary=summary)
 
 
 def neg2_summary(eng):
@@ -1159,7 +1457,7 @@ def pair_distribution(S, J, ta, tb):
     m = S > 0
     v = S[m].astype(np.int64)
     jv = J[m]
-    bestj = np.r_[J.max(axis=1)[ta], J.max(axis=0)[tb]] if J.size else np.zeros(0)
+    bestj = np.r_[np.fmax.reduce(J, axis=1)[ta], np.fmax.reduce(J, axis=0)[tb]] if J.size else np.zeros(0)
     qf = lambda x, p: float(np.quantile(x, p)) if x.size else float("nan")
     return dict(n_pairs_with_shared_word=int(v.size), n_pairs_testable=int(ta.sum() * tb.sum()),
                 shared_words_total=int(v.sum()), shared_q50=qf(v, .5), shared_q99=qf(v, .99), shared_max=int(v.max()) if v.size else 0,
@@ -1205,32 +1503,70 @@ def read_inputs(inputs_dir):
     return copies, segs, clusters, cat, labels, anchors, inv
 
 
-def _prov(inv, extra):
+def _prov(inv, extra, code, settings=SETTINGS):
     p = dict(tool=TOOL, contract="weave-contract 0.1.0", assembly="fClaHyb", assembly_version="v1.0.2", frame="GCA_048129225.1|GCA_048129245.1",
              haplotypes={"Gar": "C_gar_", "Mac": "C_mac_"}, coordinates="0-based half-open", created=time.strftime("%Y-%m-%dT%H:%M:%S"),
-             settings={k: (list(v) if isinstance(v, tuple) else v) for k, v in SETTINGS.items()},
+             settings={k: (list(v) if isinstance(v, tuple) else v) for k, v in settings.items()}, control_rules=CONTROL_RULES, code=code,
              inputs=[dict(role=r.role, path=r.path, bytes=int(r.bytes), md5=r.md5) for r in inv.itertuples()])
     p.update(extra)
     return p
 
 
+HEADER_EXTRA = [
+    "cluster membership: label-seeded [METHOD NOT YET CORRECT] (HOGweave catalogue clusters and family units); "
+    "catalogue pairs are a tag column and never restrict discovery",
+    "background: genome = all contigs of the haplotype (Gar C_gar_*, Mac C_mac_*) of fClaHyb v1.0.2 GarMac (LG15 duplicate "
+    "intervals set to N); columns _bg_genome; family words are counted against the copies of this run (_panel)",
+    "repeat: soft-masked (lower-case) bases of the reference; nothing masked",
+    "best partners: all words (no suffix, largest Jaccard), _nonrepeat (largest Jaccard of the words without a soft-masked "
+    "occurrence in the unit), _specific (largest number of shared specific words); ties kept; NA = not testable or not measured, never 0",
+    "the same native id on both haplotypes is flagged (equal_native_id) and never used"]
+
+
+def _write_tag_tables(t, out_dir, tag, hc, ha):
+    """Copy, array, array-pair, control, case and held-out tables of one (k, basis)."""
+    write_table(t["copies"], os.path.join(out_dir, f"CROSSHAP_copies_{tag}.tsv.gz"), hc)
+    write_table(t["arrays"], os.path.join(out_dir, f"CROSSHAP_arrays_{tag}.tsv.gz"), ha)
+    write_table(t["array_pairs"], os.path.join(out_dir, f"CROSSHAP_array_pairs_{tag}.tsv.gz"), ha)
+    write_table(t["controls"], os.path.join(out_dir, f"CROSSHAP_controls_{tag}.tsv"), ha)
+    held = os.path.join(out_dir, "heldout_NLR")
+    os.makedirs(held, exist_ok=True)
+    for kind, folder, table in (("CASE", out_dir, CASE_PREFIXES), ("HELDOUT", held, HELDOUT_PREFIXES)):
+        for name, pref in table.items():
+            arr, ap = _case_rows(t["arrays"], t["array_pairs"], pref)
+            write_table(arr, os.path.join(folder, f"{kind}_{name}_arrays_{tag}.tsv"), ha)
+            write_table(ap, os.path.join(folder, f"{kind}_{name}_array_pairs_{tag}.tsv"), ha)
+
+
+def _check_done(d, code, tag):
+    """A part finished earlier is reused only when the same code commit wrote it."""
+    was = (d.get("code") or {}).get("commit") if isinstance(d, dict) else None
+    if was != code["commit"]:
+        raise RuntimeError(f"{tag}: finished earlier by code commit {was}, this run is {code['commit']}: use a new output folder")
+
+
 def _case_rows(t_arr, t_ap, prefixes, top_n=5):
-    """Array rows and array-pair rows of the case arrays: catalogue pairs, best partners and the top_n pairs by Jaccard."""
+    """Array rows and array-pair rows of the case arrays: catalogue pairs, best partners (on all,
+    non-repeat or specific words) and the top_n pairs by Jaccard."""
     isc = lambda s: s.astype(str).str.startswith(prefixes)
     arr = t_arr[isc(t_arr["cluster_id"])]
     ap = t_ap[isc(t_ap["array_gar"]) | isc(t_ap["array_mac"])].copy()
     keep = (ap["catalogue_pair"] != "no") | (ap["mac_is_best_array_of_gar"] == "yes") | (ap["gar_is_best_array_of_mac"] == "yes")
-    ap["rank_jaccard_gar"] = ap.groupby("array_gar")["jaccard"].rank(ascending=False, method="min")
-    ap["rank_jaccard_mac"] = ap.groupby("array_mac")["jaccard"].rank(ascending=False, method="min")
+    for c in (f"{f}_{w}" for f in ARRAY_FLAGS[:2] for w in ("nonrepeat", "specific")):
+        keep |= ap[c] == "yes"
+    jf = ap["jaccard"].map(lambda x: np.nan if pd.isna(x) or x in ("", "NA") else float(x)).astype(float)
+    ap["rank_jaccard_gar"] = jf.groupby(ap["array_gar"]).rank(ascending=False, method="min")
+    ap["rank_jaccard_mac"] = jf.groupby(ap["array_mac"]).rank(ascending=False, method="min")
     keep |= (isc(ap["array_gar"]) & (ap["rank_jaccard_gar"] <= top_n)) | (isc(ap["array_mac"]) & (ap["rank_jaccard_mac"] <= top_n))
     return arr, ap[keep]
 
 
 def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["bases"], settings=SETTINGS, contigs=None, log=print, neg2=True,
-            bg_cache=None):
+            bg_cache=None, allow_dirty=False):
     """The whole table: for every k and basis, copy / copy-pair / array / array-pair tables, then NEG-2, controls, k
     sensitivity, cases. Progressive: a (k, basis) whose DONE marker exists is not recomputed. contigs: a slice (copies and
     background restricted to these contigs; for timing only)."""
+    code = require_clean_tree(allow_dirty)
     os.makedirs(out_dir, exist_ok=True)
     copies, segs, clusters, cat, labels, anchors, inv = read_inputs(inputs_dir)
     src = FastaSource(reference)
@@ -1252,13 +1588,7 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
     seqd = load_sequences(copies, segs, src, bases=bases)
     log(f"sequences loaded: {len(copies)} copies, {time.time() - t0:.0f} s")
     slice_note = f"SLICE for timing: contigs {','.join(contigs)}" if contigs else "whole run"
-    base_extra = ["cluster membership: label-seeded [METHOD NOT YET CORRECT] (HOGweave catalogue clusters and family units); "
-                  "catalogue pairs are a tag column and never restrict discovery",
-                  "background: genome = all contigs of the haplotype (Gar C_gar_*, Mac C_mac_*) of fClaHyb v1.0.2 GarMac (LG15 duplicate "
-                  "intervals set to N); columns _bg_genome; family words are counted against the copies of this run (_panel)",
-                  "repeat: soft-masked (lower-case) bases of the reference; nothing masked",
-                  "the same native id on both haplotypes is flagged (equal_native_id) and never used",
-                  slice_note]
+    base_extra = HEADER_EXTRA + [slice_note]
     summaries = []
     controls = []
     order = sorted(bases, key=lambda b: 0 if b == "gene_span" else 1)      # the cds words are a subset: they reuse the gene_span scan
@@ -1269,6 +1599,7 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
             if os.path.exists(done):
                 with open(done) as fh:
                     summaries.append(json.load(fh))
+                _check_done(summaries[-1], code, tag)
                 controls.append(pd.read_csv(os.path.join(out_dir, f"CROSSHAP_controls_{tag}.tsv"), sep="\t", comment="#"))
                 log(f"{tag}: done earlier, kept")
                 continue
@@ -1280,7 +1611,7 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
                                               settings=settings, log=log, bg_cache=bg_cache, bg_cache_key=ckey,
                                               spill_dir=os.path.join(bg_cache, "spill") if bg_cache else None)
             tb = time.time()
-            prov = _prov(inv, dict(command=f"crosshap k={k} basis={basis}", k=k, basis=basis))
+            prov = _prov(inv, dict(command=f"crosshap k={k} basis={basis}", k=k, basis=basis), code, settings)
             sink = PairSink(os.path.join(out_dir, f"CROSSHAP_copy_pairs_{tag}.tsv.gz"),
                             lambda rule: header_lines(prov, MATURITY_COPY, REASON_COPY, base_extra + [f"size rule: {rule}"]))
             t = build_tables(eng, basis, catalogue_pairs=cat, cluster_label=labels, anchor_pairs=anchors, settings=settings, pair_sink=sink)
@@ -1289,23 +1620,12 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
             t["summary"]["seconds_tables"] = round(time.time() - tb, 1)
             hc = header_lines(prov, MATURITY_COPY, REASON_COPY, base_extra + [f"size rule: {t['summary']['size_rule']}"])
             ha = header_lines(prov, MATURITY_ARRAY, REASON_ARRAY, base_extra)
-            write_table(t["copies"], os.path.join(out_dir, f"CROSSHAP_copies_{tag}.tsv.gz"), hc)
-            write_table(t["arrays"], os.path.join(out_dir, f"CROSSHAP_arrays_{tag}.tsv.gz"), ha)
-            write_table(t["array_pairs"], os.path.join(out_dir, f"CROSSHAP_array_pairs_{tag}.tsv.gz"), ha)
-            write_table(t["controls"], os.path.join(out_dir, f"CROSSHAP_controls_{tag}.tsv"), ha)
-            for name, pref in CASE_PREFIXES.items():
-                arr, ap = _case_rows(t["arrays"], t["array_pairs"], pref)
-                write_table(arr, os.path.join(out_dir, f"CASE_{name}_arrays_{tag}.tsv"), ha)
-                write_table(ap, os.path.join(out_dir, f"CASE_{name}_array_pairs_{tag}.tsv"), ha)
-            for name, pref in HELDOUT_PREFIXES.items():
-                arr, ap = _case_rows(t["arrays"], t["array_pairs"], pref)
-                os.makedirs(os.path.join(out_dir, "heldout_NLR"), exist_ok=True)
-                write_table(arr, os.path.join(out_dir, "heldout_NLR", f"HELDOUT_{name}_arrays_{tag}.tsv"), ha)
-                write_table(ap, os.path.join(out_dir, "heldout_NLR", f"HELDOUT_{name}_array_pairs_{tag}.tsv"), ha)
+            _write_tag_tables(t, out_dir, tag, hc, ha)
             # real-pair distribution for NEG-2 comparison
             ia, ib = eng.ia, eng.ib
             J, _br, _bc = best_sets(eng.P["all"], eng.C["n_words"][ia], eng.C["n_words"][ib], eng.testable[ia], eng.testable[ib])
             t["summary"]["real_distribution"] = pair_distribution(eng.P["all"], J, eng.testable[ia], eng.testable[ib])
+            t["summary"]["code"] = code
             with open(done, "w") as fh:
                 json.dump(t["summary"], fh, indent=1, default=str)
             summaries.append(t["summary"])
@@ -1319,7 +1639,9 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
             path = os.path.join(out_dir, f"NEG2_{basis}.json")
             if os.path.exists(path):
                 with open(path) as fh:
-                    neg2_rows += json.load(fh)
+                    d2 = json.load(fh)
+                _check_done(d2, code, f"NEG2_{basis}")
+                neg2_rows += d2["rows"]
                 continue
             seqs, labs, reasons = seqd[basis]
             sh = shuffled_seqs(seqs, settings["shuffle_seed"])
@@ -1333,31 +1655,46 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
                 eng = None
             sh = None
             with open(path, "w") as fh:
-                json.dump(rows_b, fh, indent=1)
+                json.dump(dict(code=code, rows=rows_b), fh, indent=1)
             neg2_rows += rows_b
+    _write_final(out_dir, inv, code, settings, controls, neg2_rows, summaries, ks, bases, base_extra, dict(slice=contigs or None), t0)
+    log(f"all done in {time.time() - t0:.0f} s")
+    return summaries
+
+
+def neg2_table(neg2_rows, seed):
+    """NEG-2 rows with the decoy rule: pairs with a shared word among shuffled copies / among the real copies."""
+    lim = CONTROL_RULES["neg2_max_chance_share"]
     nrows = []
     for r in neg2_rows:
         d, real = r["shuffled"], r["real"] or {}
+        n_real = real.get("n_pairs_with_shared_word")
+        share = d["n_pairs_with_shared_word"] / n_real if n_real else np.nan
         nrows.append(dict(control="NEG-2", scope="copy_pairs_dinucleotide_shuffled", k=r["k"], basis_family=r["basis_family"],
-                          question="chance sharing per k: every copy shuffled within itself keeping dinucleotide counts (seed %d)" % settings["shuffle_seed"],
-                          n=d["n_pairs_with_shared_word"], denominator=d["n_pairs_testable"], value=d["best_jaccard_per_copy_max"], expected="reported",
-                          result="reported", n_given=np.nan,
+                          question="chance sharing per k: every copy shuffled within itself keeping dinucleotide counts (seed %d); value = copy pairs "
+                                   "with a shared word, shuffled / real" % seed,
+                          n=d["n_pairs_with_shared_word"], denominator=n_real if n_real else np.nan, value=share, expected=f"<= {lim}",
+                          result=("not testable" if not n_real else ("pass" if share <= lim else "fail")), n_given=np.nan,
                           detail=(f"shuffled: pairs with a shared word {d['n_pairs_with_shared_word']} of {d['n_pairs_testable']}, shared words {d['shared_words_total']}, "
                                   f"per-pair shared q99 {d['shared_q99']}, max {d['shared_max']}; best Jaccard per copy q50 {d['best_jaccard_per_copy_q50']:.4g}, "
                                   f"q99 {d['best_jaccard_per_copy_q99']:.4g}, max {d['best_jaccard_per_copy_max']:.4g} | real: pairs with a shared word "
-                                  f"{real.get('n_pairs_with_shared_word')}, best Jaccard per copy q50 {real.get('best_jaccard_per_copy_q50')}, "
-                                  f"q99 {real.get('best_jaccard_per_copy_q99')}")))
-    allc = pd.concat(controls + [pd.DataFrame(nrows)], ignore_index=True) if controls or nrows else pd.DataFrame()
-    prov = _prov(inv, dict(command="crosshap controls", ks=list(ks), bases=list(bases)))
-    write_table(allc, os.path.join(out_dir, "CROSSHAP_controls_all.tsv"), header_lines(prov, MATURITY_ARRAY, REASON_ARRAY, base_extra))
-    # ---- k sensitivity, side by side (array pairs that are catalogue pairs or reciprocal best at any k)
+                                  f"{n_real}, best Jaccard per copy q50 {real.get('best_jaccard_per_copy_q50')}, "
+                                  f"q99 {real.get('best_jaccard_per_copy_q99')}"), array_membership_basis=COPY_LEVEL_ROW))
+    return pd.DataFrame(nrows)
+
+
+def _write_final(out_dir, inv, code, settings, controls, neg2_rows, summaries, ks, bases, extra, more, t0, prov_extra=None):
+    """Controls of all k, k sensitivity and the run summary."""
+    nt = neg2_table(neg2_rows, settings["shuffle_seed"])
+    allc = pd.concat(controls + [nt], ignore_index=True) if controls or len(nt) else pd.DataFrame()
+    prov = _prov(inv, dict(command="crosshap controls", ks=list(ks), bases=list(bases), **(prov_extra or {})), code, settings)
+    h = header_lines(prov, MATURITY_ARRAY, REASON_ARRAY, extra)
+    write_table(allc, os.path.join(out_dir, "CROSSHAP_controls_all.tsv"), h)
     ksens = k_sensitivity(out_dir, ks, bases)
     if ksens is not None:
-        write_table(ksens, os.path.join(out_dir, "CROSSHAP_k_sensitivity_array_pairs.tsv.gz"), header_lines(prov, MATURITY_ARRAY, REASON_ARRAY, base_extra))
+        write_table(ksens, os.path.join(out_dir, "CROSSHAP_k_sensitivity_array_pairs.tsv.gz"), h)
     with open(os.path.join(out_dir, "CROSSHAP_run_summary.json"), "w") as fh:
-        json.dump(dict(summaries=summaries, neg2=neg2_rows, seconds=round(time.time() - t0, 1), slice=contigs or None), fh, indent=1, default=str)
-    log(f"all done in {time.time() - t0:.0f} s")
-    return summaries
+        json.dump(dict(provenance=prov, summaries=summaries, neg2=neg2_rows, seconds=round(time.time() - t0, 1), **more), fh, indent=1, default=str)
 
 
 class PairSink:
@@ -1382,29 +1719,215 @@ class PairSink:
 
 
 def k_sensitivity(out_dir, ks, bases):
+    """Array pairs that are catalogue pairs or reciprocal best (all words) at any k, the k values side by side, each with its
+    state and reason. A pair without a row in the array-pair table of one k is NOT_FOUND there (measured, 0 shared words: every
+    pair with a shared word is written) only when both arrays are testable at that k; else NOT_TESTABLE with missing values."""
     parts = []
+    key = ["array_gar", "array_mac"]
     for basis in bases:
-        frames = []
+        tabs, test = {}, {}
         for k in ks:
             p = os.path.join(out_dir, f"CROSSHAP_array_pairs_{basis}_k{k}.tsv.gz")
             if not os.path.exists(p):
                 continue
-            t = pd.read_csv(p, sep="\t", comment="#")
-            spec_col = [c for c in t.columns if c.startswith("n_shared_specific")][0]
-            t = t[["array_gar", "array_mac", "catalogue_pair", "jaccard", "n_shared", spec_col, "reciprocal_best_array"]].rename(
-                columns={"jaccard": f"jaccard_k{k}", "n_shared": f"n_shared_k{k}", spec_col: f"{spec_col}_k{k}", "reciprocal_best_array": f"reciprocal_best_array_k{k}"})
-            frames.append(t)
-        if not frames:
+            t = pd.read_csv(p, sep="\t", comment="#", dtype=str, keep_default_na=False)
+            a = pd.read_csv(os.path.join(out_dir, f"CROSSHAP_arrays_{basis}_k{k}.tsv.gz"), sep="\t", comment="#", dtype=str, keep_default_na=False)
+            tabs[k] = t
+            test[k] = dict(zip(a["cluster_id"], a["state"] != "NOT_TESTABLE"))
+        sel = {}
+        for k, t in tabs.items():
+            m = (t["catalogue_pair"] != "no") | (t["reciprocal_best_array"] == "yes")
+            sel.update({(g, h): c for g, h, c in zip(t.loc[m, "array_gar"], t.loc[m, "array_mac"], t.loc[m, "catalogue_pair"])})
+        rows = {p: dict(basis_family=basis, array_gar=p[0], array_mac=p[1], catalogue_pair=sel[p]) for p in sorted(sel)}
+        for k, t in tabs.items():
+            cols = ["jaccard", "n_shared", [c for c in t.columns if c.startswith("n_shared_specific")][0], "reciprocal_best_array",
+                    "reciprocal_best_array_nonrepeat", "reciprocal_best_array_specific", "state", "state_reason"]
+            have = {r[:2]: r[2:] for r in t[key + cols].itertuples(index=False, name=None) if r[:2] in rows}
+            for p, row in rows.items():
+                if p in have:
+                    v = have[p]
+                elif test[k].get(p[0], False) and test[k].get(p[1], False):
+                    v = ["0.0", "0", "0", "no", "no", "no", "NOT_FOUND", "no shared word found between the two arrays"]
+                else:
+                    v = [pd.NA] * 6 + ["NOT_TESTABLE", "an array of the pair has no testable member copy in this basis at this k"]
+                row.update({f"{c}_k{k}": x for c, x in zip(cols, v)})
+        if rows:
+            parts.append(pd.DataFrame(list(rows.values())))
+    if not parts:
+        return None
+    out = pd.concat(parts, ignore_index=True)
+    out["array_membership_basis"] = ARRAY_MEMBERSHIP
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ derived run
+_SAME_SETTINGS = ("count_cap", "shuffle_seed", "coverage_ties_max")
+
+
+def _read_prov(path):
+    op = gzip.open if str(path).endswith(".gz") else open
+    with op(path, "rt", encoding="utf-8") as fh:
+        line = fh.readline()
+    if not line.startswith("#weave-provenance: "):
+        raise RuntimeError(f"{path}: no provenance header")
+    return json.loads(line.split(": ", 1)[1])
+
+
+def _same_flags(tag, names, table, best):
+    """Stop when the stored all-words best flags differ from the flags computed here from the stored counts."""
+    for c, m in zip(names, (best.best_of_a, best.best_of_b, best.reciprocal)):
+        if not ((table[c] == "yes").to_numpy() == m).all():
+            raise RuntimeError(f"{tag}: stored {c} differs from the flags computed from the stored counts")
+
+
+def derive_all(source_dir, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["bases"], settings=SETTINGS, log=print, allow_dirty=False, source_note=""):
+    """The tables of a finished run with the columns that follow from its stored counts (no genome scan, no word is counted
+    again): best partners on non-repeat and specific words, states and missing values, controls, k sensitivity, cases. The
+    stored measures are copied as text. The functions are those of the full run (tested: same tables). It stops when the
+    stored tables do not hold every pair with a shared word, or when the all-words best flags computed here from the stored
+    counts differ from the stored flags. Progressive per (k, basis)."""
+    code = require_clean_tree(allow_dirty)
+    os.makedirs(out_dir, exist_ok=True)
+    t0 = time.time()
+    run_name = os.path.basename(os.path.normpath(source_dir))
+    _copies, _segs, clusters, cat, labels, anchors, inv = read_inputs(os.path.join(source_dir, "inputs"))
+    tab = lambda n: pd.read_csv(os.path.join(source_dir, n), sep="\t", comment="#", dtype=str, keep_default_na=False)
+    num = lambda s: np.array([0 if x in ("", "NA") else int(float(x)) for x in s], np.int64)
+    extra = HEADER_EXTRA + [f"derived from the stored counts of run {run_name}, nothing recounted: the measures of that run are copied, "
+                            "the other columns are computed from them"]
+    summaries, controls = [], []
+    for k in ks:
+        for basis in sorted(bases, key=lambda b: 0 if b == "gene_span" else 1):
+            tag = f"{basis}_k{k}"
+            done = os.path.join(out_dir, f"DONE_{tag}.json")
+            if os.path.exists(done):
+                with open(done) as fh:
+                    summaries.append(json.load(fh))
+                _check_done(summaries[-1], code, tag)
+                controls.append(pd.read_csv(os.path.join(out_dir, f"CROSSHAP_controls_{tag}.tsv"), sep="\t", comment="#"))
+                log(f"{tag}: done earlier, kept")
+                continue
+            names = {n: f"CROSSHAP_{n}_{tag}.tsv.gz" for n in ("copies", "copy_pairs", "arrays", "array_pairs")}
+            pair_path = os.path.join(source_dir, names["copy_pairs"])
+            sp = _read_prov(pair_path)
+            diff = [x for x in _SAME_SETTINGS if sp["settings"].get(x) != settings[x]]
+            if diff or sp["k"] != k or sp["basis"] != basis:
+                raise RuntimeError(f"{tag}: the source run has other settings {diff} or another k / basis")
+            src = dict(run=run_name, created=sp.get("created"), code=sp.get("code", "not recorded in the source header"), note=source_note,
+                       md5={f: md5_file(os.path.join(source_dir, f)) for f in names.values()})
+            prov = _prov(inv, dict(command=f"crosshap --derive-from k={k} basis={basis}", k=k, basis=basis, derived_from=src), code, settings)
+            with open(os.path.join(source_dir, f"DONE_{tag}.json")) as fh:
+                summary = json.load(fh)
+            # ---- copies (table order: Gar copies, then Mac copies)
+            ct = tab(names["copies"])
+            side = np.where(ct["haplotype"] == "Gar", 0, 1)
+            nA = int((side == 0).sum())
+            if (side[:nA] != 0).any() or len(ct) != summary["n_copies"]:
+                raise RuntimeError(f"{tag}: copy table incomplete or in another order")
+            ids = ct["copy_id"].tolist()
+            ids_a, ids_b = ids[:nA], ids[nA:]
+            loc = np.r_[np.arange(nA), np.arange(len(ids) - nA)]
+            testable = (ct["state"] != "NOT_TESTABLE").to_numpy()
+            reason = ["" if t else r for r, t in zip(ct["state_reason"], testable)]
+            nw, nr = num(ct["n_words"]), num(ct["n_words_in_repeat"])
+            so = num(ct[[c for c in ct.columns if c.startswith("n_words_specific_own")][0]])
+            # ---- copy pairs
+            spec_col = [c for c in pd.read_csv(pair_path, sep="\t", comment="#", nrows=0).columns if c.startswith("n_shared_specific")][0]
+            cats = ("copy_gar", "copy_mac", *COPY_FLAGS, "equal_native_id")
+            p = pd.read_csv(pair_path, sep="\t", comment="#", usecols=[*cats, "n_shared", "n_shared_in_repeat", spec_col], dtype={c: "category" for c in cats})
+            n_rows = len(p)
+            if n_rows != summary["n_pairs_with_shared_word"]:
+                raise RuntimeError(f"{tag}: {n_rows} pair rows stored, {summary['n_pairs_with_shared_word']} pairs share a word: a full run is needed")
+            idx = []
+            for c, own in (("copy_gar", ids_a), ("copy_mac", ids_b)):
+                pos = {x: i for i, x in enumerate(own)}
+                idx.append(np.array([pos[x] for x in p[c].cat.categories], np.int64)[p[c].cat.codes.to_numpy()])
+            sh = p["n_shared"].to_numpy(np.int64)
+            cws = word_sets(idx[0], idx[1], sh, sh - p["n_shared_in_repeat"].to_numpy(np.int64), p[spec_col].to_numpy(np.int64), nw[:nA], nw[nA:],
+                            nr[:nA], nr[nA:], so[:nA], so[nA:], testable[:nA], testable[nA:])
+            _same_flags(tag, COPY_FLAGS, p, cws["all"])
+            eq = p["equal_native_id"].astype(str).str.startswith("yes").to_numpy()
+            eq_n, eq_rbh = int(eq.sum()), int((eq & cws["all"].reciprocal).sum())
+            p = sh = eq = None
+            hc = header_lines(prov, MATURITY_COPY, REASON_COPY, extra + [f"size rule: {summary['size_rule']}"])
+            ha = header_lines(prov, MATURITY_ARRAY, REASON_ARRAY, extra)
+            _append_pair_columns(pair_path, os.path.join(out_dir, names["copy_pairs"]), hc, cws, n_rows)
+            ct = pd.concat([ct, restricted_unit_columns(cws, ids_a, ids_b, reason[:nA], reason[nA:], "copy")], axis=1)
+            # ---- arrays (table order: Gar arrays, then Mac arrays)
+            at = tab(names["arrays"])
+            s_arr = np.where(at["haplotype"] == "Gar", 0, 1)
+            mA = int((s_arr == 0).sum())
+            if (s_arr[:mA] != 0).any():
+                raise RuntimeError(f"{tag}: array table in another order")
+            arr_a, arr_b = at["cluster_id"].tolist()[:mA], at["cluster_id"].tolist()[mA:]
+            tarr = (at["state"] != "NOT_TESTABLE").to_numpy()
+            aw, ar = num(at["n_words"]), num(at["n_words_in_repeat"])
+            so_of = dict(zip(ids, so))
+            own_spec = {}
+            for a_, c_ in clusters[["cluster_id", "copy_id"]].itertuples(index=False, name=None):
+                own_spec[a_] = own_spec.get(a_, 0) + int(so_of.get(c_, 0))
+            aso = np.array([own_spec.get(x, 0) for x in (*arr_a, *arr_b)], np.int64)
+            ap = tab(names["array_pairs"])
+            pa, pb = {c: i for i, c in enumerate(arr_a)}, {c: i for i, c in enumerate(arr_b)}
+            ai, aj = np.array([pa[x] for x in ap["array_gar"]], np.int64), np.array([pb[x] for x in ap["array_mac"]], np.int64)
+            q = num(ap["n_shared"])
+            aws = word_sets(ai, aj, q, q - num(ap["n_shared_in_repeat"]), num(ap[spec_col]), aw[:mA], aw[mA:], ar[:mA], ar[mA:],
+                            aso[:mA], aso[mA:], tarr[:mA], tarr[mA:])
+            _same_flags(tag, ARRAY_FLAGS, ap, aws["all"])
+            Cat = np.zeros((mA, len(arr_b)), bool)
+            missing = 0
+            for r in cat.itertuples(index=False):
+                if r.cluster_a in pa and r.cluster_b in pb:
+                    Cat[pa[r.cluster_a], pb[r.cluster_b]] = True
+                else:
+                    missing += 1
+            ctl = control_table(k, basis, cws, aws, {c: i for i, c in enumerate(ids)}, side, loc, testable, reason, anchors, arr_a, arr_b, Cat,
+                                len(cat), missing, labels, clusters, eq_n, eq_rbh, n_rows)
+            t = dict(copies=ct, arrays=finish_arrays(at, aws, arr_a, arr_b), array_pairs=finish_array_pairs(ap, tarr[:mA][ai], tarr[mA:][aj], aws),
+                     controls=ctl)
+            _write_tag_tables(t, out_dir, tag, hc, ha)
+            summary.update(code=code, derived_from=src)
+            with open(done, "w") as fh:
+                json.dump(summary, fh, indent=1, default=str)
+            summaries.append(summary)
+            controls.append(ctl)
+            log(f"{tag}: written ({n_rows} copy pairs; {time.time() - t0:.0f} s since start)")
+            cws = aws = t = ct = at = ap = None
+    neg2_rows, nsrc = [], {}
+    for basis in bases:
+        path = os.path.join(source_dir, f"NEG2_{basis}.json")
+        if not os.path.exists(path):
+            log(f"NEG2_{basis}.json not in the source run: no NEG-2 row for this basis")
             continue
-        m = frames[0]
-        for f in frames[1:]:
-            m = m.merge(f.drop(columns=["catalogue_pair"]), on=["array_gar", "array_mac"], how="outer")
-        rb = [c for c in m.columns if c.startswith("reciprocal_best_array_k")]
-        keep = (m["catalogue_pair"].fillna("no") != "no") | (m[rb] == "yes").any(axis=1)
-        m = m[keep].copy()
-        m.insert(0, "basis_family", basis)
-        for c in m.columns:
-            if c.startswith(("jaccard_k", "n_shared")):
-                m[c] = m[c].astype(object).where(m[c].notna(), "no row {no shared word at this k}")
-        parts.append(m)
-    return pd.concat(parts, ignore_index=True) if parts else None
+        with open(path) as fh:
+            d = json.load(fh)
+        rows = [r for r in (d["rows"] if isinstance(d, dict) else d) if r["k"] in ks]
+        nsrc[f"NEG2_{basis}.json"] = md5_file(path)
+        with open(os.path.join(out_dir, f"NEG2_{basis}.json"), "w") as fh:
+            json.dump(dict(code=code, derived_from=dict(run=run_name, md5=nsrc[f"NEG2_{basis}.json"]), rows=rows), fh, indent=1)
+        neg2_rows += rows
+    _write_final(out_dir, inv, code, settings, controls, neg2_rows, summaries, ks, bases, extra, dict(slice=None), t0,
+                 prov_extra=dict(derived_from=dict(run=run_name, note=source_note, md5=nsrc)))
+    log(f"all done in {time.time() - t0:.0f} s")
+    return summaries
+
+
+def _append_pair_columns(src, dst, header, cws, n_rows, chunk=100_000):
+    """Copy the stored pair rows as text and append the restricted best columns (row order of the stored table)."""
+    with gzip.open(src, "rt", encoding="utf-8", newline="") as fi, gzip.open(dst, "wt", encoding="utf-8", newline="\n") as fo:
+        fo.write(header)
+        line = fi.readline()
+        while line.startswith("#"):
+            line = fi.readline()
+        for r0 in range(0, max(n_rows, 1), chunk):
+            rows = np.arange(r0, min(r0 + chunk, n_rows))
+            new = pd.DataFrame(restricted_pair_columns(cws, rows, COPY_FLAGS)).to_csv(sep="\t", index=False, lineterminator="\n", na_rep="NA").splitlines()
+            if r0 == 0:
+                fo.write(line.rstrip("\r\n") + "\t" + new[0] + "\n")
+            for x in new[1:]:
+                line = fi.readline()
+                if not line:
+                    raise RuntimeError(f"{src}: fewer rows than expected")
+                fo.write(line.rstrip("\r\n") + "\t" + x + "\n")
+        if fi.readline():
+            raise RuntimeError(f"{src}: more rows than expected")

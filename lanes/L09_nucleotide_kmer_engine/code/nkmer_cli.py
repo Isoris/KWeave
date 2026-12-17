@@ -421,6 +421,17 @@ def _export_args(p):
 
 def cmd_crosshap(args):
     from nkmer import crosshap as XH
+    logf = lambda m: print(time.strftime("%H:%M:%S"), m, flush=True)
+    if args.derive_from:
+        ks = tuple(int(x) for x in args.k.split(",")) if args.k else XH.SETTINGS["ks"]
+        bases = tuple(args.bases.split(",")) if args.bases else XH.SETTINGS["bases"]
+        if args.plan:
+            print(f"derive from {args.derive_from}: k {ks}, bases {bases}, no word is counted; code {XH.code_state()}; rules {XH.CONTROL_RULES}")
+            return 0
+        XH.derive_all(args.derive_from, args.out, ks=ks, bases=bases, log=logf, allow_dirty=args.allow_dirty, source_note=args.source_note)
+        return 0
+    if not args.inputs:
+        raise SystemExit("crosshap: give --inputs (full run) or --derive-from (finished run)")
     ref = args.reference or os.environ.get("NKMER_REFERENCE") or _paths().get("reference")
     print(f"reference: {ref} ({'argument' if args.reference else 'NKMER_REFERENCE or nkmer_paths.json'})")
     ks = tuple(int(x) for x in args.k.split(",")) if args.k else XH.SETTINGS["ks"]
@@ -436,7 +447,7 @@ def cmd_crosshap(args):
         print(inv.to_string(index=False))
         return 0
     XH.run_all(args.inputs, ref, args.out, ks=ks, bases=bases, contigs=contigs, neg2=not args.no_neg2, bg_cache=args.bg_cache,
-               log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
+               allow_dirty=args.allow_dirty, log=logf)
     return 0
 
 
@@ -533,7 +544,7 @@ def main(argv=None):
     p.add_argument("--cache-dir")
     p.add_argument("--out")
     p = sub.add_parser("crosshap", help="cross-haplotype shared-word table: copy x copy and array x array (no reads)")
-    p.add_argument("--inputs", required=True, help="folder with copies.tsv, cds_segments.tsv, clusters.tsv, catalogue_pairs.tsv, "
+    p.add_argument("--inputs", help="folder with copies.tsv, cds_segments.tsv, clusters.tsv, catalogue_pairs.tsv, "
                    "cluster_labels.tsv, anchor_pairs.tsv, INPUTS_md5.tsv (pilot/crosshap_inputs_2026-12-17.py)")
     p.add_argument("--reference", help="indexed FASTA of both haplotypes (default: reference of nkmer_paths.json)")
     p.add_argument("--out", required=True)
@@ -542,6 +553,9 @@ def main(argv=None):
     p.add_argument("--contigs", help="slice for timing: copies and background restricted to these contigs (comma list)")
     p.add_argument("--no-neg2", action="store_true")
     p.add_argument("--bg-cache", help="folder for the background counts reused by the cds basis (temporary; default: none)")
+    p.add_argument("--derive-from", help="folder of a finished crosshap run: copy its stored counts and compute the other columns from them (no genome scan)")
+    p.add_argument("--source-note", default="", help="text about the source run for the headers (with --derive-from)")
+    p.add_argument("--allow-dirty", action="store_true", help="run although the code tree has uncommitted changes (written into every header)")
     p.add_argument("--plan", action="store_true", help="print inputs, sizes and settings; compute nothing")
     args = ap.parse_args(argv)
     from nkmer import maturity as MT

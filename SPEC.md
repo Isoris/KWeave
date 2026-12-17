@@ -301,11 +301,13 @@ Settings, fixed on 17 Dec 2026 before any result was computed (`crosshap.SETTING
 | word classes (exclusive, never summed) | family: in >= 2 copies of the run at >= 2 genomic positions on at least one haplotype; specific: not family, and on both haplotypes every background occurrence lies in one copy of the pair; other: the rest | family vs copy-specific markers |
 | background | the whole haplotype genome (`_bg_genome`, contigs C_gar_* / C_mac_* of fClaHyb v1.0.2 GarMac); without a reference the copies of the run (`_bg_panel`) | named in every column and header |
 | background count cap | 255 (a word at the cap is never specific) | memory |
-| best partner | largest Jaccard of distinct words, ties kept; reciprocal best = each in the other's best set; a second best by number of specific shared words | |
+| best partner | largest Jaccard of distinct words, ties kept; reciprocal best = each in the other's best set. Given three times: all words (no suffix), `_nonrepeat` (Jaccard of the words without a soft-masked occurrence in the unit) and `_specific` (number of shared specific words). A unit without such words is NOT_TESTABLE for that word set, with the reason, and has no best partner | on all words most sharing is repeat sequence (r1, gene_span k 31: 78 %); count for specific words because each belongs to one copy per haplotype |
 | counterpart of a copy in an array | (a) its best partner (any tie) is a member; (b) it shares >= 1 specific word with a member | both reported |
 | bp coverage of a pair | computed for best partners (<= 10 tied partners per copy) and anchor pairs; else "not computed" | cost |
 | output-size rule | all copy pairs with >= 1 shared word, unless more than 2,000,000 for one (k, basis): then pairs whose shared words are all in repeat and none specific are counted per copy, not written | 500 MB output limit |
 | NEG-2 | every copy shuffled within itself keeping its dinucleotide counts (Euler-path shuffle), seed 20261217; panel background | chance sharing per k |
+| NEG-1 rule | of the reciprocal best array pairs with known labels, at most 5 % may join two arrays without a family label in common; per word set | the question the array table is used for; usual error rate, set before r2 |
+| NEG-2 rule | copy pairs with >= 1 shared word, shuffled / real, at most 5 % | decoy rule, usual error rate, set before r2 (the r1 numbers were known; no other value tried) |
 | cases | TRIM, CTL, GFC139 shown; NLR (GFC012) computed in the same run, written to `heldout_NLR/`, opened only after the settings were committed | no tuning |
 | shards / scan groups / scan threads / dense switch / spill | 32 / 2 / 3 / 4096 cells / windows written once per (k, basis) to a temporary folder: memory and speed only; numbers do not depend on them (tested). Changed from 8 shards and an unthreaded scan during the first k = 31 run (peak memory 1.97 GB, then 1.63 GB while the pair table was built; pair table now written in chunks) | |
 
@@ -313,7 +315,12 @@ Copies and arrays: the members of the 586 Cluster Cards r3 catalogue clusters an
 (both label-seeded: array tables are [METHOD NOT YET CORRECT], key `step:crosshap_label_seeded_membership`), plus the
 placed CopyWeave r3 anchor ends (E1, E2). All cluster pairs across haplotypes are measured; the 305 catalogue pairs (+ 35
 family-unit pairs) are a tag column and never restrict discovery. Controls: POS+ = CopyWeave accepted flank anchor pairs
-as reciprocal best copies (denominator: testable pairs); NEG-1 = array pairs of different catalogue families (labels
-define the control set only); NEG-2 above. States: `NOT_TESTABLE` (reason: no sequence, shorter than k, no window of k
+as reciprocal best copies (denominator: testable pairs); NEG-1 = array pairs of different catalogue families in
+which no member copy of either array carries a family label of the other (labels define the control set only); pairs with a
+label in common through member copies are reported apart as mixed-label pairs, held-out arrays are left out; NEG-2 above. States: `NOT_TESTABLE` (reason: no sequence, shorter than k, no window of k
 A/C/G/T), `NOT_FOUND` (testable, no shared word with any copy / array of the other haplotype in the run),
-`SHARED_WORDS_FOUND`. Counts are sequence counts of the assembly, not dosage and not copy number.
+`SHARED_WORDS_FOUND`. An array pair in which one array has no testable copy is `NOT_TESTABLE`: its measures are NA, never 0;
+the k-sensitivity table gives state and reason per k. Array-level rows carry `array_membership_basis = label_seeded [METHOD
+NOT YET CORRECT]`. Every header names the code commit and the state of the tree; a run from a tree that is not clean is
+refused unless `--allow-dirty` is given (written into the header). `--derive-from <run>` makes the tables of a finished run
+again from its stored counts, without a genome scan, with the same functions (tested: same tables). Counts are sequence counts of the assembly, not dosage and not copy number.

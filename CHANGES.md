@@ -4,6 +4,15 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-17: branch `fix/crosshap-check-2026-12-17` (from 7f14c27; not released, not pushed)
+
+- Closes the findings of the independent check of crosshap run r1 (its recount of the stored numbers had no mismatch):
+  missing values of untestable array pairs are NA, not 0; best partners also on non-repeat and on specific words; NEG-1
+  without mixed-label and held-out arrays; pass / fail rules for NEG-1 and NEG-2, set before r2; code commit and tree state
+  in every header, a tree that is not clean is refused; column `array_membership_basis`; state and reason per k.
+- New `crosshap --derive-from <run>`: these columns from the stored counts of a finished run, without a genome scan.
+- Tests: 19 more in `tests/test_crosshap.py` (38); they detect the 10 code mutations that the earlier tests missed.
+
 ## 2026-12-17: branch `feat/crosshap-words-2026-12-17` (from master 6907017; not released, not pushed)
 
 - New `nkmer.crosshap` and command `nkmer_cli.py crosshap` [EXPERIMENTAL]: cross-haplotype shared-word table, copy x copy
