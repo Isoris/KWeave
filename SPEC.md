@@ -225,7 +225,8 @@ result. One source: `nkmer/maturity.py`. Machine-readable copies: `docs/MATURITY
 
 Family membership registry (nkmer/membership.py; N16, N20, N21): a registry row gives path, md5, copy_column, family_column,
 id_space, membership_basis and method_reference (path AND md5 of the table or run that produced the membership; required
-for every accepted basis). A basis of label / description / name / not stated is refused. Family values that read like a
+for every accepted basis; the named file is opened and its md5 compared, a relative path is read beside the registry, and a
+missing file, a folder or another md5 is refused: K-N16, 17 Dec 2026). A basis of label / description / name / not stated is refused. Family values that read like a
 name (e.g. `aerolysin-like`) cannot be refused by their form alone, because an id can look like a word: they are counted
 (`n_label_form_values`) and the count is written in the gene_family header line and the manifest. export_all reads the
 registry row and the file md5 again (a frame is not trusted on its attrs), refuses a membership that matches 0 copy

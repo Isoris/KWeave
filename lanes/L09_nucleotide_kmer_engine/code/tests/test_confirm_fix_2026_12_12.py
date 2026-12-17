@@ -81,9 +81,13 @@ ANN6 = pd.DataFrame([dict(feature_level="copy", native_id=c, contig="C_gar_LG01"
 E6 = est([dict(sample=f, level="copy", group=c, estimator="copy_presence", estimate=1.0, status="DETECTED") for f in FISH for c in COPIES])
 
 
-def _reg(tmp_path, df, basis="sequence clustering (MMseqs2)", id_space="HOGweave copy key", method_reference="F:/runs/mmseqs/clu.tsv " + "a" * 32,
+def _reg(tmp_path, df, basis="sequence clustering (MMseqs2)", id_space="HOGweave copy key", method_reference=None,
          family_column="family_id", name="members.tsv"):
     d = str(tmp_path)
+    if method_reference is None:                                      # K-N16: a real file with its md5 (relative to the registry)
+        with open(os.path.join(d, "clu.tsv"), "w") as fh:
+            fh.write("cluster\tmember\nc1\tGar:LOC1\n")
+        method_reference = "clu.tsv " + hashlib.md5(open(os.path.join(d, "clu.tsv"), "rb").read()).hexdigest()
     t = os.path.join(d, name)
     df.to_csv(t, sep="\t", index=False)
     reg = os.path.join(d, "reg_" + name)

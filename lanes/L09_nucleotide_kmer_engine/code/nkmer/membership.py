@@ -11,7 +11,8 @@ load_family_membership(path, registry=<registry file>):
   - membership_basis says how the membership was made. A basis that is empty, 'not stated', or a label / description /
     name / symbol / text match is refused for family grouping, however the values look;
   - method_reference gives the path AND md5 of the table or run that produced the membership (sequence clustering,
-    domain architecture, gene tree ...); it is required for every accepted basis (12 Dec 2026 confirmation pass);
+    domain architecture, gene tree ...); it is required for every accepted basis (12 Dec 2026 confirmation pass); the
+    named file is opened and its md5 compared (K-N16, 17 Dec 2026): a missing file or another md5 is refused;
   - family values that read like a name ('aerolysin-like') cannot be refused by their form alone (an id can look like
     a word): they are counted (attrs n_label_form_values) and the export reports the count in its header;
   - the copy and family columns of the registry row must exist and hold ids: a column whose name says it is a
@@ -47,16 +48,27 @@ def label_form_values(values):
     return sorted({str(v) for v in values if LABEL_FORM.search(str(v))})
 
 
-def check_method_reference(ref, path):
+def check_method_reference(ref, path, base=None):
     """N16 remainder: the registry row must name the table or run that produced the membership: '<path> <md5>' (any
-    separator) with a 32-hex md5. Returns (path part, md5)."""
+    separator) with a 32-hex md5. K-N16 (closing-patch confirmation, 16 Dec 2026): the named file is opened and its md5
+    compared with the stated md5, as for the membership table; a missing file, a folder or another md5 is refused. A
+    relative path is read beside the registry (base), like the registry's `path`. Returns (absolute path, md5)."""
     ref = str(ref or "").strip()
     m = _MD5.search(ref)
     rest = (_MD5.sub("", ref).strip(" |;,\t") if m else "")
     if not m or not rest:
         raise ValueError(f"family membership table {path}: method_reference {ref!r} in the registry must give the path AND md5 of the table "
                          "or run that produced the membership (e.g. 'F:/runs/orthofinder/N0.tsv 0123...cdef'); refused (MRB063)")
-    return rest, m.group().lower()
+    want = m.group().lower()
+    src = rest if os.path.isabs(rest) or base is None else os.path.join(base, rest)
+    if not os.path.isfile(src):
+        raise ValueError(f"family membership table {path}: method_reference file {rest!r} not found (read as {src}); the reference is "
+                         "checked against the file, not only its form: refused (K-N16, MRB063)")
+    got = _md5(src)
+    if got != want:
+        raise ValueError(f"family membership table {path}: method_reference file {src}: md5 {got} is not the registered md5 {want}: "
+                         "refused (K-N16, MRB063) {data version}")
+    return os.path.abspath(src).replace("\\", "/"), want
 
 
 def _md5(path):
@@ -107,7 +119,7 @@ def load_family_membership(path, registry=None, copy_column=None, family_column=
     if not str(row["id_space"]).strip():
         raise ValueError(f"family membership table {path}: id_space not stated in the registry")
     # every accepted basis (sequence clustering, domain architecture, gene tree / orthology, curated ...) names its source
-    mref_path, mref_md5 = check_method_reference(row.get("method_reference", ""), path)
+    mref_path, mref_md5 = check_method_reference(row.get("method_reference", ""), path, base=os.path.dirname(os.path.abspath(str(registry))))
     cc, fc = row["copy_column"], row["family_column"]
     for given, reg, what in ((copy_column, cc, "copy_column"), (family_column, fc, "family_column")):
         if given and given != reg:

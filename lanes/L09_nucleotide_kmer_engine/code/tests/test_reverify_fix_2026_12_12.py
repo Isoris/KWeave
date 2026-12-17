@@ -337,8 +337,11 @@ def _registered(tmp_path, df, basis="sequence-derived (OrthoFinder HOG)", copy_c
     df.to_csv(p, sep="\t", index=False)
     m = md5 or hashlib.md5(open(p, "rb").read()).hexdigest()
     reg = os.path.join(str(tmp_path), "MEMBERSHIP_REGISTRY.tsv")
+    src = os.path.join(str(tmp_path), "N0.tsv")                       # K-N16: the method reference is a real file with its md5
+    with open(src, "w") as fh:
+        fh.write("HOG\tmembers\nN0.HOG1\tLOC1\n")
     pd.DataFrame([dict(path=p, md5=m, copy_column=copy_column, family_column=family_column, id_space="GFC", membership_basis=basis,
-                       method_reference="F:/runs/orthofinder/N0.tsv " + "c" * 32)]).to_csv(reg, sep="\t", index=False)
+                       method_reference=src + " " + hashlib.md5(open(src, "rb").read()).hexdigest())]).to_csv(reg, sep="\t", index=False)
     return p, reg
 
 

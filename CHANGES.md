@@ -4,6 +4,16 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-17: branch `fix/verify-2026-12-12`, closing fix K-N16 (not released, not pushed; version string unchanged 0.4.3)
+
+From the closing-patch confirmation of 16 Dec 2026 (row K-N16).
+- `membership.check_method_reference` opens the file named in `method_reference` (relative paths beside the registry, like
+  `path`) and compares its md5 with the stated md5, as for the membership table. A missing file, a folder or another md5
+  is refused. Before, only the form (path + 32-hex md5) was checked. `attrs['method_reference']` now holds the absolute
+  path. The attrs / header carry the checked path and md5.
+- Tests: `tests/test_closing_fix_2026_12_17.py`; the registry helpers of `test_membership.py`,
+  `test_confirm_fix_2026_12_12.py` and `test_reverify_fix_2026_12_12.py` now write a real method-reference file with its md5.
+
 ## 2026-12-12: branch `fix/verify-2026-12-12`, closing patch (not released, not pushed): nkmer 0.4.3
 
 Closing patch after the confirmation pass of b3c6ab4 (points N19-N24, the N15 / N16 remainders, one doc point).

@@ -290,7 +290,8 @@ files are written), variant calls, domain coordinates (it passes a `domain` colu
 - Family membership (MRB063): `nkmer.membership.load_family_membership(path, registry=...)` is the only package entry
   for copy -> gene-family membership. The table must be a row of a registry TSV (`path`, `md5`, `copy_column`,
   `family_column`, `id_space`, `membership_basis`, `method_reference` (0.4.3: path AND md5 of the table or run that
-  produced the membership, required for every accepted basis)); the md5 is read from the registry and compared with the
+  produced the membership, required for every accepted basis; since K-N16 the named file must exist and its md5 must
+  equal the stated md5)); the md5 is read from the registry and compared with the
   file; a `membership_basis` that is a label / description / name match or not stated is refused, whatever the values
   look like; description-like key columns and values with white space are refused. Family values that read like a name
   cannot be refused by form alone: they are counted (`n_label_form_values`) and reported. `export_all(family_membership=...)`
