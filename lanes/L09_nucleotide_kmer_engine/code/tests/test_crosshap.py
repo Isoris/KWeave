@@ -452,6 +452,8 @@ def test_copy_without_nonrepeat_words_has_a_state_not_a_best(S):
     q, n = _copy(t, "Gar:q"), _copy(t, "Gar:n")
     assert q.state == "SHARED_WORDS_FOUND" and q.state_nonrepeat == "NOT_TESTABLE" and "no word outside soft-masked repeat" in q.state_reason_nonrepeat
     assert pd.isna(q.best_partner_nonrepeat) and pd.isna(q.n_best_ties_nonrepeat) and pd.isna(q.best_is_reciprocal_nonrepeat)
+    assert q.state_specific == "NOT_TESTABLE" and "no specific word" in q.state_reason_specific      # every word of q is also in Gar x
+    assert _pair(t, "Gar:q", "Mac:r").state_specific == "NOT_TESTABLE {no specific word in either unit}"
     assert n.state_nonrepeat == "NOT_FOUND" and n.best_partner_nonrepeat.startswith("none") and "found" in n.state_reason_nonrepeat
     a = t["arrays"].set_index("cluster_id")
     assert a.loc["GQ", "state_nonrepeat"] == "NOT_TESTABLE" and a.loc["GA", "best_array_nonrepeat"] == "MA;MU"      # tie: only U counts
