@@ -275,3 +275,50 @@ def test_cds_basis_reuses_the_gene_span_background(fx, tmp_path):
     assert (cds.basis_gar == "cds").all() and len(cds) >= 3
     t = X.build_tables(eng, "cds", settings=st)["copies"].set_index("copy_id")
     assert t.loc["Gar:B_g", "state"] == "NOT_TESTABLE" and t.loc["Gar:B_g", "state_reason"] == "no CDS segment in the segment table"
+
+
+def test_background_counts_do_not_depend_on_chunk_or_threads(fx):
+    words_all = np.unique(np.concatenate([core.kmers_of(fx["gs"], K)[0], core.kmers_of(fx["ms"], K)[0]]))
+    unions = {s: words_all[X.shard_of(words_all, 2) == s] for s in (0, 1)}
+    a, _ = X.background_counts(fx["src"], HAP, unions, K, bitset_bits=20, n_shards=2, chunk=10_000_000, threads=1)
+    b, _ = X.background_counts(fx["src"], HAP, unions, K, bitset_bits=20, n_shards=2, chunk=37, threads=3)
+    for h in HAP:
+        for s in (0, 1):
+            assert (a[h][s] == b[h][s]).all()
+    # naive count of one word: the O sequence occurs once in Gar and twice in Mac
+    w = core.kmers_of(fx["O"][:K], K)[0][0]
+    s = int(X.shard_of(np.array([w], np.uint64), 2)[0])
+    i = int(np.searchsorted(unions[s], w))
+    assert a["Gar"][s][i] == 1 and a["Mac"][s][i] == 2
+
+
+def test_spilled_windows_give_the_same_numbers(fx, tmp_path):
+    seqd = X.load_sequences(fx["copies"], None, fx["src"], bases=("gene_span",))
+    seqs, labels, reasons = seqd["gene_span"]
+    st = settings(n_shards=4, n_scan_groups=2)
+    out = []
+    for spill in (None, str(tmp_path / "spill")):
+        eng, _bg, _ = X.run_basis(fx["copies"], seqs, labels, reasons, fx["arrays"], K, background_source=fx["src"], hap_prefix=HAP, settings=st,
+                                  log=lambda *_: None, spill_dir=spill)
+        t = X.build_tables(eng, "gene_span", settings=st)
+        out.append(t)
+    pd.testing.assert_frame_equal(out[0]["pairs"], out[1]["pairs"])
+    pd.testing.assert_frame_equal(out[0]["copies"], out[1]["copies"])
+    pd.testing.assert_frame_equal(out[0]["array_pairs"], out[1]["array_pairs"])
+
+
+def test_pair_sink_writes_the_same_table(fx, tmp_path):
+    seqd = X.load_sequences(fx["copies"], None, fx["src"], bases=("gene_span",))
+    seqs, labels, reasons = seqd["gene_span"]
+    st = settings()
+    eng, _bg, _ = X.run_basis(fx["copies"], seqs, labels, reasons, fx["arrays"], K, background_source=fx["src"], hap_prefix=HAP, settings=st, log=lambda *_: None)
+    full = X.build_tables(eng, "gene_span", settings=st)["pairs"]
+    path = str(tmp_path / "p.tsv.gz")
+    sink = X.PairSink(path, lambda rule: "# maturity: [EXPERIMENTAL] x\n# size rule: " + rule + "\n")
+    t = X.build_tables(eng, "gene_span", settings=st, pair_sink=sink)
+    sink.close()
+    assert t["pairs"] is None and sink.n == len(full)
+    back = pd.read_csv(path, sep="\t", comment="#")
+    assert list(back.columns) == list(full.columns) and len(back) == len(full)
+    assert (back["n_shared"].to_numpy() == full["n_shared"].to_numpy()).all()
+    assert open(path, "rb").read(2) == b"\x1f\x8b"

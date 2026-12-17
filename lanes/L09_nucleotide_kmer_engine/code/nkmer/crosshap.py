@@ -57,9 +57,10 @@ SETTINGS = dict(
     pair_rows_max=2_000_000,          # output-size rule (see write_copy_pairs): above it, repeat-only pairs go to counts only
     heavy_cells=4096,                 # performance switch (sparse vs dense block products); does not change any number
     dense_block=2048,
-    n_shards=8,                       # memory: words are processed in 8 hash shards; numbers do not depend on it
+    n_shards=32,                      # memory: words are processed in 32 hash shards; numbers do not depend on it
     n_scan_groups=2,                  # memory: the genome is scanned once per group of shards
     bitset_bits=29,
+    scan_threads=3,                   # speed only; counts do not depend on it (tested)
 )
 TOOL = "KWeave nkmer.crosshap"
 MATURITY_COPY = "[EXPERIMENTAL]"
@@ -222,10 +223,42 @@ def shard_of(w, n_shards):
 
 
 # ------------------------------------------------------------------------------------------------ background counts
-def background_counts(source, hap_prefix, unions, k, cap=SETTINGS["count_cap"], chunk=4_000_000, bitset_bits=SETTINGS["bitset_bits"],
-                      n_shards=SETTINGS["n_shards"], log=None):
+def _chunk_hits(source, contig, cs, ce, k, bitset, bitset_bits, unions, n_shards):
+    """Word hits of one genome chunk: {shard: (index in the union, count)} and the chunk length."""
+    raw = source.fetch(contig, cs, ce)
+    km, ok = core.canonical_kmers(core.encode(raw), k)
+    km = km[ok]
+    out = {}
+    if km.size == 0:
+        return out, len(raw)
+    mx = _mix(km)
+    b = (mx >> U64(64 - bitset_bits)).astype(np.int64)
+    hit = ((bitset[b >> 3] >> (b & 7).astype(np.uint8)) & 1).astype(bool)
+    km, mx = km[hit], mx[hit]
+    if km.size == 0:
+        return out, len(raw)
+    if n_shards > 1:
+        sh = (mx >> U64(64 - int(np.log2(n_shards)))).astype(np.int64)
+    else:
+        sh = np.zeros(km.size, np.int64)
+    for s, u in unions.items():
+        q = np.sort(km[sh == s])
+        if q.size == 0 or u.size == 0:
+            continue
+        i = np.searchsorted(u, q)
+        i[i >= u.size] = u.size - 1
+        f = u[i] == q
+        if f.any():
+            out[s] = np.unique(i[f], return_counts=True)
+    return out, len(raw)
+
+
+def background_counts(source, hap_prefix, unions, k, cap=SETTINGS["count_cap"], chunk=2_000_000, bitset_bits=SETTINGS["bitset_bits"],
+                      n_shards=SETTINGS["n_shards"], log=None, threads=SETTINGS["scan_threads"]):
     """Occurrences of every word of `unions` ({shard: sorted unique uint64}) in each haplotype genome (contigs whose
-    name starts with the haplotype prefix), canonical (both strands), saturating at `cap`. Returns {hap: {shard: uint8}}."""
+    name starts with the haplotype prefix), canonical (both strands), saturating at `cap`. Returns {hap: {shard: uint8}}.
+    Chunks are scanned in `threads` threads (numpy releases the GIL); the counts do not depend on chunk or threads."""
+    from concurrent.futures import ThreadPoolExecutor
     bitset = np.zeros(1 << (bitset_bits - 3), np.uint8)
     for s, u in unions.items():
         if u.size:
@@ -236,39 +269,24 @@ def background_counts(source, hap_prefix, unions, k, cap=SETTINGS["count_cap"], 
     t0 = time.time()
     n_bp = 0
     skipped = []
+    jobs = []
     for contig, L in lengths.items():
         hap = [h for h, p in hap_prefix.items() if contig.startswith(p)]
         if not hap:
             skipped.append(contig)
             continue
-        hap = hap[0]
-        for cs in range(0, L, chunk):
-            raw = source.fetch(contig, cs, min(L, cs + chunk + k - 1))
-            km, ok = core.canonical_kmers(core.encode(raw), k)
-            km = km[ok]
-            if km.size == 0:
-                continue
-            b = (_mix(km) >> U64(64 - bitset_bits)).astype(np.int64)
-            hit = (bitset[b >> 3] >> (b & 7).astype(np.uint8)) & 1
-            km = km[hit.astype(bool)]
-            if km.size == 0:
-                continue
-            sh = shard_of(km, n_shards)
-            for s, u in unions.items():
-                q = km[sh == s]
-                if q.size == 0 or u.size == 0:
-                    continue
-                i = np.searchsorted(u, q)
-                i[i >= u.size] = u.size - 1
-                f = u[i] == q
-                if not f.any():
-                    continue
-                ui, c = np.unique(i[f], return_counts=True)
-                cc = counts[hap][s]
-                cc[ui] = np.minimum(cc[ui].astype(np.int64) + c, cap).astype(np.uint16)
-            n_bp += raw.__len__()
-        if log:
-            log(f"  background k={k}: {contig} done ({n_bp / 1e6:.0f} Mb, {time.time() - t0:.0f} s)")
+        jobs += [(hap[0], contig, cs, min(L, cs + chunk + k - 1)) for cs in range(0, L, chunk)]
+    with ThreadPoolExecutor(max_workers=max(1, int(threads))) as ex:
+        for i0 in range(0, len(jobs), 4 * max(1, int(threads))):
+            batch = jobs[i0:i0 + 4 * max(1, int(threads))]
+            res = list(ex.map(lambda j: _chunk_hits(source, j[1], j[2], j[3], k, bitset, bitset_bits, unions, n_shards), batch))
+            for (hap, contig, _cs, _ce), (hits, nb) in zip(batch, res):
+                for s, (ui, c) in hits.items():
+                    cc = counts[hap][s]
+                    cc[ui] = np.minimum(cc[ui].astype(np.int64) + c, cap).astype(np.uint16)
+                n_bp += nb
+            if log and (i0 // (4 * max(1, int(threads)))) % 50 == 0:
+                log(f"  background k={k}: {n_bp / 1e6:.0f} Mb ({time.time() - t0:.0f} s)")
     return {h: {s: v.astype(np.uint8) for s, v in d.items()} for h, d in counts.items()}, skipped
 
 
@@ -447,7 +465,38 @@ class CrossHap:
         self.timings = {}
 
     # -------------------------------------------------------------- words of one shard
+    _SPILL = (("c", np.int32), ("w", U64), ("g", np.int64), ("r", np.bool_), ("i", np.int64))
+
+    def spill(self, folder, seqs=None):
+        """Compute the windows of every copy once and write them, split by shard, to binary files in `folder`
+        (temporary); shard_records then reads one shard instead of recomputing every copy (memory and time only)."""
+        seqs = self.seqs if seqs is None else seqs
+        os.makedirs(folder, exist_ok=True)
+        n = self.n_shards
+        fh = {(s, f): open(os.path.join(folder, f"s{s}_{f}.bin"), "wb") for s in range(n) for f, _d in self._SPILL}
+        try:
+            for i, cs in enumerate(seqs):
+                if cs is None or not self.testable[i] or self.side[i] < 0:
+                    continue
+                w, idx, rep, gpos = cs.windows(self.k)
+                self.C["n_windows"][i] = w.size
+                sh = shard_of(w, n)
+                o = np.argsort(sh, kind="stable")
+                cuts = np.r_[0, np.cumsum(np.bincount(sh, minlength=n))]
+                cols = dict(c=np.full(w.size, i, np.int32)[o], w=w[o], g=gpos[o], r=rep[o], i=(idx + self.flag_off[i])[o])
+                for s in range(n):
+                    if cuts[s + 1] > cuts[s]:
+                        for f, d in self._SPILL:
+                            fh[(s, f)].write(np.ascontiguousarray(cols[f][cuts[s]:cuts[s + 1]], dtype=d).tobytes())
+        finally:
+            for h in fh.values():
+                h.close()
+        self.spill_dir = folder
+
     def shard_records(self, shard, seqs=None):
+        if getattr(self, "spill_dir", None) and seqs is None:
+            r = {f: np.fromfile(os.path.join(self.spill_dir, f"s{shard}_{f}.bin"), dtype=d) for f, d in self._SPILL}
+            return r["c"].astype(np.int64), r["w"], r["g"], r["r"], r["i"]
         seqs = self.seqs if seqs is None else seqs
         cw, ww, gp, rp, wi = [], [], [], [], []
         for i, cs in enumerate(seqs):
@@ -706,14 +755,17 @@ def write_table(df, path, header):
 
 # ------------------------------------------------------------------------------------------------ one (k, basis) run
 def run_basis(copies, seqs, labels, reasons, arrays, k, background_source=None, hap_prefix=None, settings=SETTINGS, log=print,
-              minimal=False, bg_cache=None, bg_cache_key=None):
+              minimal=False, bg_cache=None, bg_cache_key=None, spill_dir=None):
     """Accumulate every count of one basis at one k. background_source: FastaSource / DictSource of the whole assembly
     (both haplotypes; contigs assigned to a haplotype by hap_prefix) or None (panel background). bg_cache: folder where the
     background counts of a shard group are stored and reused (a later basis whose words are a subset of the stored words
     reuses them; a word that is not stored stops the run). Returns (engine, background name, contigs not assigned)."""
     S = settings
     eng = CrossHap(copies, seqs, labels, reasons, arrays, k, n_shards=S["n_shards"], minimal=minimal)
-    eng.count_windows()
+    if spill_dir:
+        eng.spill(spill_dir)
+    else:
+        eng.count_windows()
     bg_name = "genome" if background_source is not None else "panel"
     eng.background_name = bg_name
     groups = np.array_split(np.arange(S["n_shards"]), S["n_scan_groups"]) if background_source is not None else [np.arange(S["n_shards"])]
@@ -737,7 +789,7 @@ def run_basis(copies, seqs, labels, reasons, arrays, k, background_source=None, 
                 unions = {int(s): eng.shard_union(int(s)) for s in g}
                 tb = time.time()
                 bgc, skipped = background_counts(background_source, hap_prefix, unions, k, cap=S["count_cap"], bitset_bits=S["bitset_bits"],
-                                                 n_shards=S["n_shards"])
+                                                 n_shards=S["n_shards"], log=log, threads=S.get("scan_threads", 1))
                 log(f"  k={k} background scan of shards {list(map(int, g))}: {sum(u.size for u in unions.values())} words, {time.time() - tb:.0f} s")
                 if cache:
                     arrs = {f"u{s}": u for s, u in unions.items()}
@@ -778,7 +830,7 @@ def _ids(ids, idx, max_n=None):
     return ";".join(ids[i] for i in idx)
 
 
-def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pairs=None, settings=SETTINGS):
+def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pairs=None, settings=SETTINGS, pair_sink=None):
     """Turn the accumulated counts of one (k, basis) into the copy, copy-pair, array, array-pair and control tables."""
     from scipy import sparse
     S = settings
@@ -816,29 +868,13 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
                 cat_missing.append(f"{r.cluster_a}|{r.cluster_b}")
     MemA, MemB = _membership_matrix(eng, 0), _membership_matrix(eng, 1)
     CatCopy = (MemA.T @ sparse.csr_matrix(Cat.astype(np.int64)) @ MemB).toarray() > 0
-    # ---- copy pairs
+    # ---- copy pairs (numbers kept as int32 arrays; the table is built in chunks, strings mapped as objects)
     pi, pj = np.nonzero(Sall)
-    shared = Sall[pi, pj].astype(np.int64)
-    nonrep = P["nonrep"][pi, pj].astype(np.int64)
-    spec = P["spec"][pi, pj].astype(np.int64)
-    nonfam = P["nonfam"][pi, pj].astype(np.int64)
-    gi, gj = ia[pi], ib[pj]
-    pairs = pd.DataFrame(dict(
-        k=k, basis_family=basis, copy_gar=[ids[x] for x in gi], copy_mac=[ids[x] for x in gj],
-        basis_gar=[eng.labels[x] for x in gi], basis_mac=[eng.labels[x] for x in gj],
-        n_words_gar=nwa[pi], n_words_mac=nwb[pj], n_shared=shared, jaccard=J[pi, pj],
-        containment_gar_in_mac=shared / np.maximum(nwa[pi], 1), containment_mac_in_gar=shared / np.maximum(nwb[pj], 1),
-        **{f"n_shared_specific{bgs}": spec, "n_shared_family_panel": shared - nonfam, f"n_shared_other{bgs}": nonfam - spec},
-        n_shared_in_repeat=shared - nonrep,
-        occ_shared_gar=P["occ_a"][pi, pj].astype(np.int64), occ_shared_mac=P["occ_b"][pi, pj].astype(np.int64),
-    ))
-    pairs["occ_share_gar"] = pairs["occ_shared_gar"].to_numpy() / np.maximum(eng.C["n_windows"][gi], 1)
-    pairs["occ_share_mac"] = pairs["occ_shared_mac"].to_numpy() / np.maximum(eng.C["n_windows"][gj], 1)
-    pairs["mac_is_best_of_gar"] = np.where(BestA[pi, pj], "yes", "no")
-    pairs["gar_is_best_of_mac"] = np.where(BestB[pi, pj], "yes", "no")
-    pairs["reciprocal_best"] = np.where(BestA[pi, pj] & BestB[pi, pj], "yes", "no")
-    pairs["equal_native_id"] = np.where(nat[gi] == nat[gj], "yes {not used as evidence}", "no")
-    pairs["in_catalogue_array_pair"] = np.where(CatCopy[pi, pj], "yes {tag only}", "no")
+    pi, pj = pi.astype(np.int32), pj.astype(np.int32)
+    shared = Sall[pi, pj]
+    nonrep = P["nonrep"][pi, pj]
+    spec = P["spec"][pi, pj]
+    nonfam = P["nonfam"][pi, pj]
     # bp coverage of selected pairs (best partners with <= coverage_ties_max ties, and anchor pairs)
     sel = set()
     for i, b in enumerate(br):
@@ -859,8 +895,8 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
         if Sall[i, j] > 0:
             cov[(i, j)] = pair_coverage(eng.seqs[ia[i]], eng.seqs[ib[j]], k)
     key = pi.astype(np.int64) * Sall.shape[1] + pj
-    ca = np.full(key.size, np.nan)
-    cb = np.full(key.size, np.nan)
+    ca = np.full(key.size, np.nan, np.float32)
+    cb = np.full(key.size, np.nan, np.float32)
     if cov:
         cov_keys = np.array([i * Sall.shape[1] + j for (i, j) in cov], np.int64)
         cov_vals = np.array(list(cov.values()), float).reshape(-1, 2)
@@ -870,18 +906,60 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
         pos[pos >= cov_keys.size] = 0
         has = cov_keys[pos] == key
         ca[has], cb[has] = cov_vals[pos[has], 0], cov_vals[pos[has], 1]
-    has = ~np.isnan(ca)
-    pairs["coverage_gar_by_shared"] = ca
-    pairs["coverage_mac_by_shared"] = cb
-    pairs["coverage_state"] = np.where(has, "computed", "not computed {not a best partner of either copy (<= %d ties) nor an anchor pair}" % S["coverage_ties_max"])
+    key = None
     # output-size rule (fixed in advance)
-    n_pairs_total = len(pairs)
+    n_pairs_total = int(pi.size)
     size_rule = "all pairs with >= 1 shared word written"
-    repeat_only = np.zeros(len(pairs), bool)
+    repeat_only = np.zeros(n_pairs_total, bool)
     if n_pairs_total > S["pair_rows_max"]:
         repeat_only = (nonrep == 0) & (spec == 0)
         size_rule = (f"{n_pairs_total} pairs > {S['pair_rows_max']}: pairs whose shared words are all in soft-masked repeat "
                      f"sequence and none specific ({int(repeat_only.sum())}) are counted per copy (n_partner_copies_repeat_only_not_written), not written")
+    ids_arr = np.array(ids, object)
+    lab_arr = np.array(eng.labels, object)
+    cov_text = "not computed {not a best partner of either copy (<= %d ties) nor an anchor pair}" % S["coverage_ties_max"]
+    yn = lambda m, yes="yes", no="no": np.array([no, yes], object)[m.astype(np.int8)]
+
+    def pair_frame(rows):
+        a_, b_ = pi[rows], pj[rows]
+        ga_, gb_ = ia[a_], ib[b_]
+        sh_ = shared[rows].astype(np.int64)
+        sp_, nf_, nr_ = spec[rows].astype(np.int64), nonfam[rows].astype(np.int64), nonrep[rows].astype(np.int64)
+        oa_, ob_ = P["occ_a"][a_, b_].astype(np.int64), P["occ_b"][a_, b_].astype(np.int64)
+        f = pd.DataFrame({
+            "k": k, "basis_family": basis, "copy_gar": ids_arr[ga_], "copy_mac": ids_arr[gb_], "basis_gar": lab_arr[ga_], "basis_mac": lab_arr[gb_],
+            "n_words_gar": nwa[a_], "n_words_mac": nwb[b_], "n_shared": sh_, "jaccard": J[a_, b_],
+            "containment_gar_in_mac": sh_ / np.maximum(nwa[a_], 1), "containment_mac_in_gar": sh_ / np.maximum(nwb[b_], 1),
+            f"n_shared_specific{bgs}": sp_, "n_shared_family_panel": sh_ - nf_, f"n_shared_other{bgs}": nf_ - sp_,
+            "n_shared_in_repeat": sh_ - nr_, "occ_shared_gar": oa_, "occ_shared_mac": ob_,
+            "occ_share_gar": oa_ / np.maximum(eng.C["n_windows"][ga_], 1), "occ_share_mac": ob_ / np.maximum(eng.C["n_windows"][gb_], 1),
+            "mac_is_best_of_gar": yn(BestA[a_, b_]), "gar_is_best_of_mac": yn(BestB[a_, b_]),
+            "reciprocal_best": yn(BestA[a_, b_] & BestB[a_, b_]),
+            "equal_native_id": yn(nat[ga_] == nat[gb_], "yes {not used as evidence}"),
+            "in_catalogue_array_pair": yn(CatCopy[a_, b_], "yes {tag only}"),
+            "coverage_gar_by_shared": ca[rows].astype(float), "coverage_mac_by_shared": cb[rows].astype(float),
+            "coverage_state": yn(~np.isnan(ca[rows]), "computed", cov_text)})
+        return f
+
+    keep_rows = np.flatnonzero(~repeat_only)
+    if pair_sink is not None:
+        pair_sink.size_rule = size_rule
+    eq_n, eq_rbh = 0, 0
+    collected = []
+    for c0 in range(0, keep_rows.size, 400_000):
+        f = pair_frame(keep_rows[c0:c0 + 400_000])
+        e = f["equal_native_id"].str.startswith("yes")
+        eq_n += int(e.sum())
+        eq_rbh += int((e & (f["reciprocal_best"] == "yes")).sum())
+        if pair_sink is not None:
+            pair_sink(f)
+        else:
+            collected.append(f)
+    if pair_sink is None:
+        pairs = pd.concat(collected, ignore_index=True) if collected else pair_frame(np.zeros(0, np.int64))
+    else:
+        pairs = None
+    collected = None
     # ---- per copy
     n_partner = np.zeros(len(cp), np.int64)
     n_partner_nonrep = np.zeros(len(cp), np.int64)
@@ -1057,15 +1135,14 @@ def build_tables(eng, basis, catalogue_pairs=None, cluster_label=None, anchor_pa
                                  f"catalogue pairs testable {int(catm.sum())} of {int(Cat.sum())} placed ({n_cat_given} given, {len(cat_missing)} not in the run): "
                                  f"jaccard median {qf(jc, .5):.4g}, above NEG-1 q99 {int((jc > q99).sum())}, above NEG-1 max {int((jc > jmax).sum())}, "
                                  f"reciprocal best arrays {int((ABest & BBest & catm).sum())}")))
-    eq = pairs["equal_native_id"].str.startswith("yes")
     controls.append(dict(control="ID_FLAG", scope="copy_pairs_equal_native_id", k=k, basis_family=basis,
-                         question="copy pairs with the same native id on both haplotypes (flagged, never used)",
-                         n=int(eq.sum()), denominator=len(pairs), value=np.nan, expected="reported", result="reported", n_given=np.nan,
-                         detail=f"of these, reciprocal best {int((eq & (pairs['reciprocal_best'] == 'yes')).sum())}"))
+                         question="copy pairs with the same native id on both haplotypes (flagged, never used); denominator = written pair rows",
+                         n=eq_n, denominator=int(keep_rows.size), value=np.nan, expected="reported", result="reported", n_given=np.nan,
+                         detail=f"of these, reciprocal best {eq_rbh}"))
     summary = dict(k=k, basis=basis, n_pairs_with_shared_word=int(n_pairs_total), size_rule=size_rule,
                    n_pairs_written=int((~repeat_only).sum()), catalogue_pairs_not_in_run=cat_missing, n_coverage_pairs=len(cov),
                    n_copies=len(cp), n_testable=int(eng.testable.sum()), timings={str(a): round(b, 1) for a, b in eng.timings.items()})
-    return dict(copies=copy_tab, pairs=pairs[~repeat_only].reset_index(drop=True), arrays=array_tab, array_pairs=apairs,
+    return dict(copies=copy_tab, pairs=pairs, arrays=array_tab, array_pairs=apairs,
                 controls=pd.DataFrame(controls), summary=summary)
 
 
@@ -1200,16 +1277,19 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
             ckey = "|".join([inv.set_index("role").loc["reference", "md5"], hashlib.md5(open(os.path.join(inputs_dir, "copies.tsv"), "rb").read()).hexdigest(),
                              ",".join(contigs or []), str(settings["n_shards"]), str(settings["n_scan_groups"]), str(settings["count_cap"])])
             eng, bg_name, skipped = run_basis(copies, seqs, labs, reasons, clusters, k, background_source=bg_src, hap_prefix=hap_prefix,
-                                              settings=settings, log=log, bg_cache=bg_cache, bg_cache_key=ckey)
+                                              settings=settings, log=log, bg_cache=bg_cache, bg_cache_key=ckey,
+                                              spill_dir=os.path.join(bg_cache, "spill") if bg_cache else None)
             tb = time.time()
-            t = build_tables(eng, basis, catalogue_pairs=cat, cluster_label=labels, anchor_pairs=anchors, settings=settings)
+            prov = _prov(inv, dict(command=f"crosshap k={k} basis={basis}", k=k, basis=basis))
+            sink = PairSink(os.path.join(out_dir, f"CROSSHAP_copy_pairs_{tag}.tsv.gz"),
+                            lambda rule: header_lines(prov, MATURITY_COPY, REASON_COPY, base_extra + [f"size rule: {rule}"]))
+            t = build_tables(eng, basis, catalogue_pairs=cat, cluster_label=labels, anchor_pairs=anchors, settings=settings, pair_sink=sink)
+            sink.close()
             t["summary"]["contigs_not_in_a_haplotype"] = skipped
             t["summary"]["seconds_tables"] = round(time.time() - tb, 1)
-            prov = _prov(inv, dict(command=f"crosshap k={k} basis={basis}", k=k, basis=basis))
             hc = header_lines(prov, MATURITY_COPY, REASON_COPY, base_extra + [f"size rule: {t['summary']['size_rule']}"])
             ha = header_lines(prov, MATURITY_ARRAY, REASON_ARRAY, base_extra)
             write_table(t["copies"], os.path.join(out_dir, f"CROSSHAP_copies_{tag}.tsv.gz"), hc)
-            write_table(t["pairs"], os.path.join(out_dir, f"CROSSHAP_copy_pairs_{tag}.tsv.gz"), hc)
             write_table(t["arrays"], os.path.join(out_dir, f"CROSSHAP_arrays_{tag}.tsv.gz"), ha)
             write_table(t["array_pairs"], os.path.join(out_dir, f"CROSSHAP_array_pairs_{tag}.tsv.gz"), ha)
             write_table(t["controls"], os.path.join(out_dir, f"CROSSHAP_controls_{tag}.tsv"), ha)
@@ -1245,7 +1325,8 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
             sh = shuffled_seqs(seqs, settings["shuffle_seed"])
             rows_b = []
             for k in ks:
-                eng, _bg, _ = run_basis(copies, sh, labs, reasons, clusters, k, background_source=None, settings=settings, log=log, minimal=True)
+                eng, _bg, _ = run_basis(copies, sh, labs, reasons, clusters, k, background_source=None, settings=settings, log=log, minimal=True,
+                                        spill_dir=os.path.join(bg_cache, "spill") if bg_cache else None)
                 d = neg2_summary(eng)
                 real = next((s.get("real_distribution") for s in summaries if s["k"] == k and s["basis"] == basis), None)
                 rows_b.append(dict(k=k, basis_family=basis, shuffled=d, real=real))
@@ -1277,6 +1358,27 @@ def run_all(inputs_dir, reference, out_dir, ks=SETTINGS["ks"], bases=SETTINGS["b
         json.dump(dict(summaries=summaries, neg2=neg2_rows, seconds=round(time.time() - t0, 1), slice=contigs or None), fh, indent=1, default=str)
     log(f"all done in {time.time() - t0:.0f} s")
     return summaries
+
+
+class PairSink:
+    """Writes the copy-pair table chunk by chunk (gz TSV with the header lines; the size rule is set by build_tables)."""
+
+    def __init__(self, path, header_fn):
+        self.path, self.header_fn, self.size_rule, self.n = path, header_fn, "", 0
+        self.fh = None
+
+    def __call__(self, frame):
+        if self.fh is None:
+            self.fh = gzip.open(self.path, "wt", encoding="utf-8", newline="\n")
+            self.fh.write(self.header_fn(self.size_rule))
+            frame.to_csv(self.fh, sep="\t", index=False, lineterminator="\n", na_rep="NA")
+        else:
+            frame.to_csv(self.fh, sep="\t", index=False, header=False, lineterminator="\n", na_rep="NA")
+        self.n += len(frame)
+
+    def close(self):
+        if self.fh is not None:
+            self.fh.close()
 
 
 def k_sensitivity(out_dir, ks, bases):

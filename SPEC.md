@@ -307,7 +307,7 @@ Settings, fixed on 17 Dec 2026 before any result was computed (`crosshap.SETTING
 | output-size rule | all copy pairs with >= 1 shared word, unless more than 2,000,000 for one (k, basis): then pairs whose shared words are all in repeat and none specific are counted per copy, not written | 500 MB output limit |
 | NEG-2 | every copy shuffled within itself keeping its dinucleotide counts (Euler-path shuffle), seed 20261217; panel background | chance sharing per k |
 | cases | TRIM, CTL, GFC139 shown; NLR (GFC012) computed in the same run, written to `heldout_NLR/`, opened only after the settings were committed | no tuning |
-| shards / scan groups / dense switch | 8 / 2 / 4096 cells: memory and speed only; numbers do not depend on them (tested) | |
+| shards / scan groups / scan threads / dense switch / spill | 32 / 2 / 3 / 4096 cells / windows written once per (k, basis) to a temporary folder: memory and speed only; numbers do not depend on them (tested). Changed from 8 shards and an unthreaded scan during the first k = 31 run (peak memory 1.97 GB, then 1.63 GB while the pair table was built; pair table now written in chunks) | |
 
 Copies and arrays: the members of the 586 Cluster Cards r3 catalogue clusters and of the 81 HOGweave family-unit clusters
 (both label-seeded: array tables are [METHOD NOT YET CORRECT], key `step:crosshap_label_seeded_membership`), plus the
