@@ -114,6 +114,16 @@ MATURITY = {
     "cli:control-matrix": ("cli", TESTED, "prints the 19 controls"),
     "cli:rebuild": ("cli", TESTED, "panel rebuild on another assembly version and word-state comparison: planted tests (tests/test_fc07b_panel.py)"),
     "cli:maturity": ("cli", TESTED, "prints this table"),
+    "cli:crosshap": ("cli", EXPERIMENTAL, "cross-haplotype shared-word table (17 Dec 2026): see step:crosshap_copy_words, step:crosshap_array_words"),
+    # ---- cross-haplotype shared words (KWeave stage 1b of the ObjectWeave r3 plan, 17 Dec 2026)
+    "step:crosshap_copy_words": ("step", EXPERIMENTAL, "copy x copy shared words, Jaccard, containment, word classes against the genome, "
+                                 "multiplicity, coverage: planted fixtures with hand-computed answers (tests/test_crosshap.py); not validated "
+                                 "against an independent answer; k values and word classes are chosen settings"),
+    "step:crosshap_array_words": ("step", EXPERIMENTAL, "array x array union of words (each copy once), counterpart shares, reciprocal best "
+                                  "arrays: planted fixtures; the array tables also carry step:crosshap_label_seeded_membership"),
+    "step:crosshap_label_seeded_membership": ("step", NOT_CORRECT, "the arrays are HOGweave catalogue clusters / family units whose "
+                                              "membership is label-seeded (name hits UNION orthogroup genes); every array table takes this "
+                                              "label until a sequence-derived membership is registered"),
     # ---- aamultik (L07)
     "feature:aamultik_profile": ("feature", TESTED, "multi-k pair profiles: synthetic fixture with planted lineages; legacy J4 mode regression-tested"),
     "feature:aamultik_calibrate_rank": ("feature", EXPERIMENTAL, "every threshold is a proposal (author decisions D1-D8 open); the real regression fixture is not in this repository"),

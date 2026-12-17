@@ -419,6 +419,27 @@ def _export_args(p):
                         "it as UNBOUND: quality PASS_UNBOUND, maturity lowered)")
 
 
+def cmd_crosshap(args):
+    from nkmer import crosshap as XH
+    ref = args.reference or os.environ.get("NKMER_REFERENCE") or _paths().get("reference")
+    print(f"reference: {ref} ({'argument' if args.reference else 'NKMER_REFERENCE or nkmer_paths.json'})")
+    ks = tuple(int(x) for x in args.k.split(",")) if args.k else XH.SETTINGS["ks"]
+    bases = tuple(args.bases.split(",")) if args.bases else XH.SETTINGS["bases"]
+    contigs = args.contigs.split(",") if args.contigs else None
+    if args.plan:
+        copies, segs, clusters, cat, labels, anchors, inv = XH.read_inputs(args.inputs)
+        if contigs:
+            copies = copies[copies.contig.isin(contigs)]
+        print(f"copies {len(copies)} ({copies.haplotype.value_counts().to_dict()}), interval bp {int((copies.end - copies.start0).sum())}, "
+              f"copies with CDS {segs.copy_id.nunique()}, clusters {clusters.cluster_id.nunique()}, catalogue pairs {len(cat)}, anchor pairs {len(anchors)}")
+        print(f"k {ks}, bases {bases}, settings {XH.SETTINGS}")
+        print(inv.to_string(index=False))
+        return 0
+    XH.run_all(args.inputs, ref, args.out, ks=ks, bases=bases, contigs=contigs, neg2=not args.no_neg2, bg_cache=args.bg_cache,
+               log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
@@ -511,9 +532,25 @@ def main(argv=None):
     p.add_argument("--k", type=int)
     p.add_argument("--cache-dir")
     p.add_argument("--out")
+    p = sub.add_parser("crosshap", help="cross-haplotype shared-word table: copy x copy and array x array (no reads)")
+    p.add_argument("--inputs", required=True, help="folder with copies.tsv, cds_segments.tsv, clusters.tsv, catalogue_pairs.tsv, "
+                   "cluster_labels.tsv, anchor_pairs.tsv, INPUTS_md5.tsv (pilot/crosshap_inputs_2026-12-17.py)")
+    p.add_argument("--reference", help="indexed FASTA of both haplotypes (default: reference of nkmer_paths.json)")
+    p.add_argument("--out", required=True)
+    p.add_argument("--k", help="comma list (default: the settings, 17,21,31)")
+    p.add_argument("--bases", help="comma list of cds, gene_span (default both)")
+    p.add_argument("--contigs", help="slice for timing: copies and background restricted to these contigs (comma list)")
+    p.add_argument("--no-neg2", action="store_true")
+    p.add_argument("--bg-cache", help="folder for the background counts reused by the cds basis (temporary; default: none)")
+    p.add_argument("--plan", action="store_true", help="print inputs, sizes and settings; compute nothing")
     args = ap.parse_args(argv)
     from nkmer import maturity as MT
     MT.announce("cli:" + (args.cmd or "selftest"))
+    if args.cmd == "crosshap":
+        MT.announce("step:crosshap_copy_words")
+        MT.announce("step:crosshap_array_words")
+        MT.announce("step:crosshap_label_seeded_membership")
+        return cmd_crosshap(args)
     if args.cmd == "dosage" and not args.no_states:
         MT.announce("step:result_state_generic_catalogue_path")
     if args.cmd == "cram-plan" and args.regions_bed:

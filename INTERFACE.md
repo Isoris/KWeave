@@ -353,3 +353,23 @@ Exports:
 | `export:regenie_anno` | [EXPERIMENTAL] | format written as documented; not yet read by REGENIE / SAIGE-GENE |
 | `export:regenie_masks` | [EXPERIMENTAL] | format written as documented; not yet read by REGENIE / SAIGE-GENE |
 | `export:manifest` | [TESTED] | counts checked in a planted test |
+
+## 10. Cross-haplotype shared words (`nkmer crosshap`, 17 Dec 2026) [EXPERIMENTAL]
+
+Inputs (folder; `pilot/crosshap_inputs_2026-12-17.py` writes it): `copies.tsv` (`copy_id`, `haplotype`, `native_id`,
+`contig`, `start0`, `end` 0-based half-open, `strand`, `has_gene_model`, `role`, `clusters`, `source`), `cds_segments.tsv`
+(`copy_id`, `contig`, `start0`, `end`, `transcript_id`, `source`), `clusters.tsv` (`cluster_id`, `haplotype`, `copy_id`,
+`cluster_set`), `catalogue_pairs.tsv` (`cluster_a` Gar, `cluster_b` Mac, `cluster_set`), `cluster_labels.tsv`,
+`anchor_pairs.tsv` (`pair_id`, `run`, `scope` flank / inside, `copy_gar`, `copy_mac`), `INPUTS_md5.tsv`.
+
+Outputs per k and basis family (`cds`, `gene_span`), every file with `#weave-provenance`, coordinates, maturity, units
+and background header lines: `CROSSHAP_copies_<basis>_k<k>.tsv.gz` (one row per copy, state and reason),
+`CROSSHAP_copy_pairs_<basis>_k<k>.tsv.gz` (Gar x Mac pairs with >= 1 shared word: `n_words_*`, `n_shared`, `jaccard`,
+`containment_gar_in_mac`, `containment_mac_in_gar`, `n_shared_specific_bg_genome`, `n_shared_family_panel`,
+`n_shared_other_bg_genome`, `n_shared_in_repeat`, `occ_shared_*` / `occ_share_*` (multiplicity), best / reciprocal flags,
+`equal_native_id`, `in_catalogue_array_pair`, `coverage_*_by_shared`, `coverage_state`), `CROSSHAP_arrays_*`,
+`CROSSHAP_array_pairs_*` (all array pairs with >= 1 shared word plus every catalogue pair; union of words with each copy
+once; counterpart counts and shares both ways; best / reciprocal best arrays; `catalogue_pair` tag;
+`equal_catalogue_label` flag), `CROSSHAP_controls_*.tsv` and `CROSSHAP_controls_all.tsv` (POS+, NEG-1, NEG-2, ID_FLAG with
+n and denominator), `CROSSHAP_k_sensitivity_array_pairs.tsv.gz` (k side by side), `CASE_<TRIM|CTL|GFC139>_*`,
+`heldout_NLR/`, `DONE_<basis>_k<k>.json`, `NEG2_<basis>.json`, `CROSSHAP_run_summary.json`.

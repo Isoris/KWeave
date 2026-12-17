@@ -274,7 +274,46 @@ features, and reports copies matched / not matched.
 | `cli:control-matrix` | [TESTED] | prints the 19 controls |
 | `cli:rebuild` | [TESTED] | panel rebuild on another assembly version and word-state comparison: planted tests (tests/test_fc07b_panel.py) |
 | `cli:maturity` | [TESTED] | prints this table |
+| `cli:crosshap` | [EXPERIMENTAL] | see section 13 |
+| `step:crosshap_copy_words` | [EXPERIMENTAL] | planted fixtures (tests/test_crosshap.py); not validated against an independent answer; k and word classes are chosen settings |
+| `step:crosshap_array_words` | [EXPERIMENTAL] | planted fixtures; array tables also carry step:crosshap_label_seeded_membership |
+| `step:crosshap_label_seeded_membership` | [METHOD NOT YET CORRECT] | arrays = label-seeded HOGweave clusters / family units |
 | `feature:aamultik_profile` | [TESTED] | multi-k pair profiles: synthetic fixture with planted lineages; legacy J4 mode regression-tested |
 | `feature:aamultik_calibrate_rank` | [EXPERIMENTAL] | every threshold is a proposal (author decisions D1-D8 open); the real regression fixture is not in this repository |
 | `feature:aamultik_sixframe` | [TESTED] | planted forward / reverse copies in DNA windows |
 | `feature:otosynteny` | [EXPERIMENTAL] | planted fixture passes; thresholds are proposals chosen from the NEG- controls of the real pairs |
+
+## 13. Cross-haplotype shared words (`nkmer.crosshap`, 17 Dec 2026) [EXPERIMENTAL]
+
+KWeave stage 1b of the ObjectWeave r3 plan (spec section 5: "copy x copy and array x array cross-haplotype word
+sharing, Jaccard, directional containment, specificity against both backgrounds, multiplicity and coverage, sensitivity
+to k; shared family words separate from copy-specific markers; dosage distinguished from count"). Command:
+`nkmer_cli.py crosshap --inputs <folder> --out <folder>`; inputs built by `pilot/crosshap_inputs_2026-12-17.py`.
+The table measures shared sequence. It does not decide orthology, and the same id on both haplotypes is never evidence.
+
+Settings, fixed on 17 Dec 2026 before any result was computed (`crosshap.SETTINGS`):
+
+| Setting | Value | Why |
+|---|---|---|
+| k | 17, 21, 31, reported side by side | 17: most sensitive k at which a random word still has an expected genome occurrence < 1 per haplotype (4^17 / 2 canonical words vs about 1e9 bp); 31: KWeave default; 21 between. No "best k" is chosen on the result |
+| sequence basis | `cds` (CDS segments of the model transcript; words inside each segment, none across a join); `gene_span` (copy interval, copy with a gene model); `candidate_interval` (copy interval, copy without a gene model) | `cds` and the interval bases are separate tables; the basis of each side is a column of every pair row |
+| repeat | soft-masked (lower-case) bases of the reference; nothing masked; a shared word is "in repeat" when it lies in soft-masked sequence in at least one occurrence in either unit | report how much of the sharing falls in repeats |
+| word classes (exclusive, never summed) | family: in >= 2 copies of the run at >= 2 genomic positions on at least one haplotype; specific: not family, and on both haplotypes every background occurrence lies in one copy of the pair; other: the rest | family vs copy-specific markers |
+| background | the whole haplotype genome (`_bg_genome`, contigs C_gar_* / C_mac_* of fClaHyb v1.0.2 GarMac); without a reference the copies of the run (`_bg_panel`) | named in every column and header |
+| background count cap | 255 (a word at the cap is never specific) | memory |
+| best partner | largest Jaccard of distinct words, ties kept; reciprocal best = each in the other's best set; a second best by number of specific shared words | |
+| counterpart of a copy in an array | (a) its best partner (any tie) is a member; (b) it shares >= 1 specific word with a member | both reported |
+| bp coverage of a pair | computed for best partners (<= 10 tied partners per copy) and anchor pairs; else "not computed" | cost |
+| output-size rule | all copy pairs with >= 1 shared word, unless more than 2,000,000 for one (k, basis): then pairs whose shared words are all in repeat and none specific are counted per copy, not written | 500 MB output limit |
+| NEG-2 | every copy shuffled within itself keeping its dinucleotide counts (Euler-path shuffle), seed 20261217; panel background | chance sharing per k |
+| cases | TRIM, CTL, GFC139 shown; NLR (GFC012) computed in the same run, written to `heldout_NLR/`, opened only after the settings were committed | no tuning |
+| shards / scan groups / dense switch | 8 / 2 / 4096 cells: memory and speed only; numbers do not depend on them (tested) | |
+
+Copies and arrays: the members of the 586 Cluster Cards r3 catalogue clusters and of the 81 HOGweave family-unit clusters
+(both label-seeded: array tables are [METHOD NOT YET CORRECT], key `step:crosshap_label_seeded_membership`), plus the
+placed CopyWeave r3 anchor ends (E1, E2). All cluster pairs across haplotypes are measured; the 305 catalogue pairs (+ 35
+family-unit pairs) are a tag column and never restrict discovery. Controls: POS+ = CopyWeave accepted flank anchor pairs
+as reciprocal best copies (denominator: testable pairs); NEG-1 = array pairs of different catalogue families (labels
+define the control set only); NEG-2 above. States: `NOT_TESTABLE` (reason: no sequence, shorter than k, no window of k
+A/C/G/T), `NOT_FOUND` (testable, no shared word with any copy / array of the other haplotype in the run),
+`SHARED_WORDS_FOUND`. Counts are sequence counts of the assembly, not dosage and not copy number.

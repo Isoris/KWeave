@@ -4,6 +4,15 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-17: branch `feat/crosshap-words-2026-12-17` (from master 6907017; not released, not pushed)
+
+- New `nkmer.crosshap` and command `nkmer_cli.py crosshap` [EXPERIMENTAL]: cross-haplotype shared-word table, copy x copy
+  and array x array (KWeave stage 1b of the ObjectWeave r3 plan). Settings fixed before any result: SPEC section 13.
+- Input builder `pilot/crosshap_inputs_2026-12-17.py` (md5 of every source).
+- Maturity keys `cli:crosshap`, `step:crosshap_copy_words`, `step:crosshap_array_words` ([EXPERIMENTAL]),
+  `step:crosshap_label_seeded_membership` ([METHOD NOT YET CORRECT]); docs/MATURITY.tsv rewritten from the code.
+- Tests: `tests/test_crosshap.py` (planted fixtures with hand-computed answers).
+
 ## 2026-12-17: branch `fix/verify-2026-12-12`, closing fix K-N16 (not released, not pushed; version string unchanged 0.4.3)
 
 From the closing-patch confirmation of 16 Dec 2026 (row K-N16).

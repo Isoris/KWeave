@@ -43,6 +43,8 @@ from .report import result_report, write_report, read_pedigree
 from .export import export_all
 # branch fix/verify-2026-12-12 (nkmer 0.4.1): export fix round of the verify pass of 12 Dec 2026; family membership loader (MRB063)
 from . import membership
+# 17 Dec 2026 (branch feat/crosshap-words-2026-12-17): cross-haplotype shared-word table [EXPERIMENTAL]
+from . import crosshap
 
 # nkmer 0.4.2 (same branch): fix round 2 after the re-verify of 12 Dec 2026 (N1-N17)
 __version__ = "0.4.3"
