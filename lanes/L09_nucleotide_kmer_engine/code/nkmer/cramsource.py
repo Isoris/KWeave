@@ -101,6 +101,36 @@ def wsl_path(p):
     return p.replace("\\", "/")
 
 
+def header_m5(header_text):
+    """{contig: M5} of the @SQ lines that carry M5 (lower case)."""
+    out = {}
+    for line in header_text.splitlines():
+        if line.startswith("@SQ"):
+            f = dict(x.split(":", 1) for x in line.split("\t")[1:] if ":" in x)
+            if "SN" in f and "M5" in f:
+                out[f["SN"]] = f["M5"].strip().lower()
+    return out
+
+
+def reference_m5(reference, names=None):
+    """{contig: md5 of the upper-case sequence without white space} (SAM M5) of a FASTA, for `names` (default all)."""
+    import hashlib
+    out, h, name = {}, None, None
+    opener = open
+    with opener(str(reference), "rb") as fh:
+        for line in fh:
+            if line.startswith(b">"):
+                if h is not None:
+                    out[name] = h.hexdigest()
+                name = line[1:].split()[0].decode()
+                h = hashlib.md5() if (names is None or name in names) else None
+            elif h is not None:
+                h.update(line.strip().upper())
+    if h is not None:
+        out[name] = h.hexdigest()
+    return out
+
+
 def check_header_against_fai(header_text, reference):
     """@SQ of a SAM header against the .fai of `reference`: same names, same lengths, same order.
     Returns a dict (n_sq, has_M5, has_UR); raises ReferenceMismatchError with the first differences."""
@@ -119,7 +149,17 @@ def check_header_against_fai(header_text, reference):
         raise ReferenceMismatchError(
             f"the header's @SQ ({len(sq)} contigs) are not the .fai of {reference} ({len(ref)} contigs): {why}. "
             "Decode a CRAM with the reference it was aligned to (the matching assembly version)")
-    return dict(n_sq=len(sq), has_M5="\tM5:" in header_text, has_UR="\tUR:" in header_text,
+    # WL142 verify fix (7): where the header carries M5 (md5 of the upper-case contig sequence, SAM spec), it is compared
+    # with the reference: same names and lengths with other sequence is refused before any decode
+    m5 = header_m5(header_text)
+    if m5:
+        got = reference_m5(reference, names=set(m5))
+        bad = [(n, m5[n], got.get(n)) for n in m5 if got.get(n) != m5[n]]
+        if bad:
+            n, want, have = bad[0]
+            raise ReferenceMismatchError(f"@SQ M5 of {len(bad)} contig(s) differ from the reference {reference} (first: {n} header M5 {want}, "
+                                         f"reference {have}): same names and lengths, other sequence. Decode with the reference the file was aligned to")
+    return dict(n_sq=len(sq), has_M5="\tM5:" in header_text, has_UR="\tUR:" in header_text, n_M5_checked=len(m5),
                 no_ref_in_PG="no_ref" in header_text, **read_group_platform(header_text))
 
 

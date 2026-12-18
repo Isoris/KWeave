@@ -76,12 +76,40 @@ def _sel(d, sample, policy=None, target=None):
     return d[m]
 
 
-def _ledger_rows(ledger, sample, target, policy, carry):
-    """{control_id: row dict} of the stored ledger for this call (MISSING rows are not a source)."""
+BIND_KEYS = ("run_id", "panel_md5", "count_store_md5", "panel_version")
+
+
+def _ledger_rows(ledger, sample, target, policy, carry, bind_columns=None, equivalence=None, path="stored ledger"):
+    """{control_id: row dict} of the stored ledger for this call (MISSING rows are not a source).
+    WL142 verify fixes (1) and (2): a carried row must name its fish (a ledger without a sample column, or a row with an
+    empty sample, is refused: it would be carried for any fish), and its run / panel columns must equal the call's
+    (`bind_columns`) unless `equivalence` = {column: reason} declares the stored run equivalent."""
     if ledger is None:
         return {}
-    g = _sel(ledger, sample, policy, target)
+    cand = ledger[ledger.control_id.isin(carry) & (ledger.status.astype(str) != "MISSING")] if "status" in ledger.columns else ledger
+    if len(cand):
+        if "sample" not in ledger.columns:
+            raise GateInputError(f"{path}: no sample column: a carried control must name the fish it was run on (refused)")
+        if (cand["sample"].fillna("").astype(str).str.strip() == "").any():
+            raise GateInputError(f"{path}: a row to carry has an empty sample: a carried control must name the fish (refused)")
+    g = ledger.copy()
+    m = g["sample"].astype(str) == str(sample) if "sample" in g.columns else np.zeros(len(g), bool)
+    g = g[m]
+    g = _sel(g.drop(columns=["sample"]), None, policy, target)
     g = g[g.control_id.isin(carry) & (g.status != "MISSING")]
+    eq = dict(equivalence or {})
+    for k_ in BIND_KEYS:
+        want = str((bind_columns or {}).get(k_) or "").strip()
+        have = sorted(set(g[k_].fillna("").astype(str).str.strip())) if k_ in g.columns else []
+        have = [h for h in have if h]
+        if not have and not want:
+            continue
+        if want and have and have != [want] and k_ not in eq:
+            raise GateInputError(f"{path}: carried rows have {k_} {have}, this call {want!r}: a ledger of another run / panel is refused "
+                                 f"(declare an equivalence with --ledger-equivalence {k_}=<reason>)")
+        if have and not want and k_ not in eq:
+            raise GateInputError(f"{path}: carried rows are bound to {k_} {have} but this call gives none: give --{k_.replace('_', '-')} "
+                                 f"or declare --ledger-equivalence {k_}=<reason>")
     dup = g.control_id[g.control_id.duplicated()]
     if len(dup):
         raise GateInputError(f"stored ledger: control {dup.iloc[0]} has more than one row for sample {sample!r} target {target!r}"
@@ -107,8 +135,25 @@ def _carry(led, cid, r, path):
     if led.real_fish and any(w in f"{where} {r.get('summary', '')}".lower() for w in gate._FIXTURE_WORDS):
         raise GateInputError(f"stored ledger {path}: {cid} is RUN with fixture evidence for a real fish ({where}); refused")
     n = str(r.get("n_cells", "") or "0").strip()
+    n_cells = int(float(n)) if n not in ("", "nan") else 0
+    cells = str(r.get("cells", ""))
+    reason = ""
+    if cid in gate.GATE_RULES:
+        # WL142 verify fix (3): a carried control with a pass rule is re-evaluated from its own cells; a stored result that
+        # disagrees with its cells is FAIL with the reason (never the stored PASS)
+        parts = [c.strip() for c in cells.split("|") if c.strip()]
+        verdicts = [c.rsplit(" ", 1)[-1] for c in parts]
+        if not parts or any(v not in ("PASS", "FAIL") for v in verdicts):
+            res, reason = "FAIL", f"carried {cid} has a pass rule but no per-cell verdicts in its cells column: cannot be re-evaluated"
+        elif n_cells and n_cells != len(parts):
+            res, reason = "FAIL", f"carried {cid}: n_cells {n_cells} but {len(parts)} cells listed"
+        else:
+            from_cells = "PASS" if all(v == "PASS" for v in verdicts) else "FAIL"
+            if from_cells != res:
+                reason = f"carried {cid}: stored result {res} disagrees with its cells ({from_cells}); re-evaluated from the cells"
+                res = "FAIL"
     led.rows[cid] = dict(status="RUN", where=f"{path} | {where}", summary=f"{r.get('summary', '')} (carried from {path})".strip(),
-                         reason="", result=res, n_cells=int(float(n)) if n not in ("", "nan") else 0, cells=str(r.get("cells", "")))
+                         reason=reason, result=res, n_cells=n_cells, cells=cells)
 
 
 def gate_from_stored(sample, out_dir, targets=None, policy=None, ledger=None, carry=None, not_tested=None,
@@ -118,7 +163,8 @@ def gate_from_stored(sample, out_dir, targets=None, policy=None, ledger=None, ca
                      panel_dir=None, level=None, unit_level=None, holdout_level=None, holdout_fraction=None, holdout_reps=3,
                      holdout_seed=20261207, lineage_level=None,
                      filter_record=None, word_classes=None,
-                     allow_not_tested=None, reference_binding=None, bind_columns=None, real_fish=True, log=print):
+                     allow_not_tested=None, reference_binding=None, bind_columns=None, real_fish=True, log=print,
+                     ledger_equivalence=None):
     """Gate table (one row per target x control) of one fish from stored inputs; writes the side tables and
     gate_C01_C19.tsv into out_dir. Arguments: see the module text and `nkmer_cli.py gate --help`. Paths or DataFrames.
     reference_binding = dict(panel_reference_sha256, approved_reference_sha256, assembly_version) (all three, or None:
@@ -271,7 +317,7 @@ def gate_from_stored(sample, out_dir, targets=None, policy=None, ledger=None, ca
         if reference_binding:
             led.bind_reference(reference_binding.get("panel_reference_sha256"), reference_binding.get("approved_reference_sha256"),
                                reference_binding.get("assembly_version"))
-        stored = _ledger_rows(L, sample, t, policy, carry)
+        stored = _ledger_rows(L, sample, t, policy, carry, bind_columns, ledger_equivalence, ledger_path)
         src = {}
         for cid in CIDS:
             given = [n for n, ok in (("computed by the gate command", cid in computed), ("stored ledger", cid in stored),

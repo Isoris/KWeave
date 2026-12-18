@@ -92,6 +92,9 @@ class ControlGateError(RuntimeError):
 NEG_RATIO_TOL = 0.20
 PARITY_MIN_RECOVERED, PARITY_MAX_CHANGE = 0.99, 0.01
 GATE_RULES = {"C03": "ratio_within", "C04": "ratio_within", "C05": "share_max", "C13": "parity", "C14": "pos_min"}
+# controls computed from the counting pass itself (control sets, NEG- split, held-out controls, NEG- absent words): they
+# must have RUN for a PASS call; an allow-list of NOT_TESTED never replaces them (WL142 verify fix 5, 18 Dec 2026)
+MIN_RUN_CONTROLS = ("C01", "C03", "C04", "C05")
 _FIXTURE_WORDS = ("fixture", "synthetic", "simulated", "test_")
 
 
@@ -209,7 +212,21 @@ def gate_table(ledger: ControlLedger, allow_not_tested=None, settings=None):
     t["gate_state"] = states
     if ledger.reference_binding is None:
         fails.append("REFERENCE_NOT_BOUND (panel reference sha256 / approved reference / assembly version not given)")
+    # WL142 verify fix (5): an allow-list cannot make a call PASS with nothing run. The controls of MIN_RUN_CONTROLS
+    # (computed from the counting pass itself) must have RUN; with no control run at all the call is NOT_ASSESSED.
+    # call_gate keeps the export vocabulary (PASS / FAIL); call_note says why ("NOT_ASSESSED (no control run)").
+    ran = set(t.control_id[t.status == "RUN"])
+    note = ""
+    if not ran:
+        note = "NOT_ASSESSED (no control run)"
+        fails.append(note)
+    else:
+        missing_min = [c for c in MIN_RUN_CONTROLS if c not in ran]
+        if missing_min:
+            note = "MINIMUM_CONTROLS_NOT_RUN (" + ",".join(missing_min) + " must run; an allow-list does not replace them)"
+            fails.append(note)
     t["call_gate"] = "FAIL" if fails else "PASS"
+    t["call_note"] = note
     return t, fails
 
 

@@ -106,12 +106,18 @@ def registry_row(path, registry):
     return hit[0]
 
 
-def load_family_membership(path, registry=None, copy_column=None, family_column=None):
+def load_family_membership(path, registry=None, copy_column=None, family_column=None, registry_md5=None):
     """Family membership from a registered id-keyed table (see the module text). copy_column / family_column, when
-    given, must equal the registry row. Raises ValueError when a rule is broken."""
+    given, must equal the registry row. registry_md5 (WL142 verify fix 6): the pinned md5 of the registry file; when given
+    a registry with another md5 is refused; the registry md5 is always recorded (attrs registry_md5, registry_pinned).
+    A method_reference that names the membership table itself is refused (circular). Raises ValueError when a rule is broken."""
     if not path:
         raise ValueError("family membership needs the path of a registered table (MRB063)")
     row = registry_row(path, registry)
+    reg_md5 = _md5(str(registry))
+    if registry_md5 and str(registry_md5).strip().lower() != reg_md5:
+        raise ValueError(f"membership registry {registry}: md5 {reg_md5} is not the pinned registry md5 {registry_md5!r}: refused "
+                         "(a registry rewritten after the pin is not accepted)")
     basis = str(row["membership_basis"]).strip()
     if not basis or re.search(r"\b(" + "|".join(re.escape(w) for w in REFUSED_BASIS_WORDS) + r")s?\b", basis.lower()):
         raise ValueError(f"family membership table {path}: membership_basis {basis!r} in the registry is refused for family grouping "
@@ -120,6 +126,9 @@ def load_family_membership(path, registry=None, copy_column=None, family_column=
         raise ValueError(f"family membership table {path}: id_space not stated in the registry")
     # every accepted basis (sequence clustering, domain architecture, gene tree / orthology, curated ...) names its source
     mref_path, mref_md5 = check_method_reference(row.get("method_reference", ""), path, base=os.path.dirname(os.path.abspath(str(registry))))
+    if os.path.isfile(path) and (_norm(mref_path) == _norm(os.path.abspath(path)) or mref_md5 == _md5(path)):
+        raise ValueError(f"family membership table {path}: method_reference names the membership table itself ({mref_path}): circular, "
+                         "refused (name the clustering / orthology run or table that produced it)")
     cc, fc = row["copy_column"], row["family_column"]
     for given, reg, what in ((copy_column, cc, "copy_column"), (family_column, fc, "family_column")):
         if given and given != reg:
@@ -148,7 +157,8 @@ def load_family_membership(path, registry=None, copy_column=None, family_column=
     t = t.drop_duplicates().reset_index(drop=True)
     multi = t.groupby("copy_id").gene_family.nunique()
     lf = label_form_values(t.gene_family)
-    t.attrs.update(registry=os.path.abspath(str(registry)).replace("\\", "/"), source_path=os.path.abspath(path).replace("\\", "/"), source_md5=got,
+    t.attrs.update(registry_md5=reg_md5, registry_pinned=bool(registry_md5),
+                   registry=os.path.abspath(str(registry)).replace("\\", "/"), source_path=os.path.abspath(path).replace("\\", "/"), source_md5=got,
                    id_space=row["id_space"], membership_basis=basis, method_reference=f"{mref_path} md5 {mref_md5}",
                    n_copies=int(t.copy_id.nunique()), n_families=int(t.gene_family.nunique()),
                    copies_in_more_than_one_family=sorted(multi[multi > 1].index),
@@ -165,7 +175,7 @@ def recheck(fm):
     if not reg or not src:
         raise ValueError("family_membership must come from membership.load_family_membership(path, registry=...) (attrs registry / "
                          "source_path missing; MRB063)")
-    t = load_family_membership(src, registry=reg)
+    t = load_family_membership(src, registry=reg, registry_md5=fm.attrs.get("registry_md5"))
     if fm.attrs.get("source_md5") and fm.attrs["source_md5"] != t.attrs["source_md5"]:
         raise ValueError(f"family_membership: attrs md5 {fm.attrs['source_md5']} is not the md5 of {src} ({t.attrs['source_md5']}): refused")
     cols = [c for c in ("copy_id", "gene_family") if c in fm]

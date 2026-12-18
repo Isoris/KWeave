@@ -27,6 +27,7 @@ import pandas as pd
 
 from . import followup as FU
 from . import report as RP
+from .settings import Settings
 
 PLAN_FILES = dict(words="FOLLOWUP_plan_tiling_words.tsv", tiles="FOLLOWUP_plan_tiles.tsv", spans="FOLLOWUP_plan_spans.tsv")
 KW = dict(sep="\t", index=False, lineterminator="\n", na_rep="NA")
@@ -113,13 +114,26 @@ def run_followup(states, targets, reference, sources, out_dir, control_depth=Non
                             tiling_words=len(c), tiling_words_found=int((c > 0).sum()),
                             control_depth=control_depth.get(sample, np.nan), note=""))
         say(f"{sample}: {st['records_read']:,} records read, {st['records_kept']:,} kept, {int((c > 0).sum()):,} of {len(c):,} tiling words found")
-    no_depth = [s for s in tile_counts if not (s in control_depth and np.isfinite(float(control_depth[s])))]
+    # WL142 verify fix (4): a read set with zero records, or a fish whose control depth is under the testability minimum,
+    # is never counted as data ("missing read as absence"): not followed, with the reason
+    min_depth = float(Settings().min_control_depth)
+    read_n = {r["sample"]: r.get("records_read", 0) for r in summary}
+    skip = {}
+    for s in list(tile_counts):
+        d = float(control_depth[s]) if s in control_depth and control_depth[s] is not None else np.nan
+        if not read_n.get(s, 0):
+            skip[s] = "no reads: the read set gave 0 records {missing runtime dependency}"
+        elif not np.isfinite(d):
+            skip[s] = "no control depth for this fish {missing runtime dependency}"
+        elif d < min_depth:
+            skip[s] = f"NOT_TESTABLE: control depth {d:.3g} under the testability minimum {min_depth:g}"
+    no_depth = list(skip)
     for s in no_depth:
         tile_counts.pop(s)
         records.pop(s)
         for r in summary:
             if r["sample"] == s:
-                r["note"] = "no control depth for this fish: not followed"
+                r["note"] = f"not followed: {skip[s]}"
     ped = RP.read_pedigree(pedigree)
     ti = {(r.target, r.contig): [] for r in T.itertuples()}
     for r in T.itertuples():
@@ -127,8 +141,12 @@ def run_followup(states, targets, reference, sources, out_dir, control_depth=Non
     f = FU.default_followup(S, plan, tile_counts, records, {s: float(v) for s, v in control_depth.items() if s in tile_counts},
                             reference, pedigree=ped, k=k, target_intervals=ti, max_flagged_share=max_flagged_share)
     nf = f["not_followed"]
+    if len(nf) and skip:
+        hit = nf["sample"].isin(list(skip))
+        nf.loc[hit, "reason"] = nf.loc[hit, "sample"].map(skip)
+        f["not_followed"] = nf
     extra = [dict(sample=x.sample, target=x.target, result_state=x.result_state, followed="not followed",
-                  reason=("no control depth for this fish {missing runtime dependency}" if x.sample in no_depth
+                  reason=(skip[x.sample] if x.sample in skip
                           else "no read set given for this fish {missing runtime dependency}"))
              for x in f["triggers"][f["triggers"].trigger].itertuples()
              if x.sample not in tile_counts and not (len(nf) and ((nf["sample"] == x.sample) & (nf.target == x.target)).any())]

@@ -1313,9 +1313,11 @@ def export_all(outdir, states: pd.DataFrame = None, estimates: pd.DataFrame = No
         membership_report = dict(copies_matched=n_match, copies_not_matched=n_copy - n_match, share_matched=share,
                                  min_share=membership_min_share, not_matched=sorted(set(keys) - set(matched))[:50],
                                  n_label_form_values=fm.attrs.get("n_label_form_values", 0), label_form_values=fm.attrs.get("label_form_values", []),
-                                 method_reference=fm.attrs.get("method_reference", ""))
+                                 method_reference=fm.attrs.get("method_reference", ""), registry_md5=fm.attrs.get("registry_md5", ""),
+                                 registry_pinned=bool(fm.attrs.get("registry_pinned", False)))
         membership_basis = (f"{basis or 'NOT STATED'} (registered table {fm.attrs.get('source_path')} md5 {fm.attrs.get('source_md5')}; "
-                            f"method {fm.attrs.get('method_reference', '')}; copies matched {n_match} of {n_copy}; "
+                            f"method {fm.attrs.get('method_reference', '')}; registry md5 {fm.attrs.get('registry_md5', '')} "
+                            f"({'pinned' if fm.attrs.get('registry_pinned') else 'not pinned by the caller'}); copies matched {n_match} of {n_copy}; "
                             f"label-form family values {fm.attrs.get('n_label_form_values', 0)})")
         if n_copy and share < membership_min_share:
             gf_keys = ["step:gene_family_membership_partial"]

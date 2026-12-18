@@ -290,7 +290,8 @@ def cmd_export(args):
                      "id-keyed table (registry columns path, md5, copy_column, family_column, id_space, membership_basis, method_reference)")
         from nkmer import membership as MB
         try:
-            fm = MB.load_family_membership(args.family_membership, registry=args.membership_registry)
+            fm = MB.load_family_membership(args.family_membership, registry=args.membership_registry,
+                                       registry_md5=args.membership_registry_md5)
         except ValueError as e:
             sys.exit(f"--family-membership refused: {e}")
         print(f"[membership] {args.family_membership}: {len(fm)} rows (registry {args.membership_registry})")
@@ -492,7 +493,7 @@ def cmd_gate(args):
             allow_not_tested=_kv(args.allow_not_tested, "--allow-not-tested"), reference_binding=binding,
             bind_columns=dict(run_id=args.run_id, count_store_md5=args.count_store_md5, panel_md5=args.panel_md5,
                               panel_version=args.panel_version),
-            real_fish=not args.planted)
+            real_fish=not args.planted, ledger_equivalence=_kv(args.ledger_equivalence, "--ledger-equivalence"))
     except (GR.GateInputError, ValueError) as e:
         sys.exit(f"gate: {e}")
     w = G.pivot(index="target", columns="control_id", values="gate_state")
@@ -591,6 +592,11 @@ def cmd_crosshap(args):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "measure":
+        # the measurement line (kweave_measure, WL142 MS25): `nkmer_cli.py measure <command> --help`
+        from kweave_measure import cli as MC
+        return MC.main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("selftest")
@@ -652,6 +658,8 @@ def main(argv=None):
     p.add_argument("--dosage-ranges", action="store_true", help="also list group pairs with disjoint dosage ranges (descriptive)")
     p.add_argument("--family-membership", dest="family_membership",
                    help="id-keyed family membership table (copy id -> family id); must be a row of --membership-registry")
+    p.add_argument("--membership-registry-md5", dest="membership_registry_md5",
+                   help="pinned md5 of the registry file (a registry rewritten after the pin is refused); recorded in the outputs")
     p.add_argument("--membership-registry", dest="membership_registry",
                    help="registry TSV (path, md5, copy_column, family_column, id_space, membership_basis, method_reference)")
     p.add_argument("--membership-min-share", dest="membership_min_share", type=float,
@@ -662,6 +670,8 @@ def main(argv=None):
     p.add_argument("--target", action="append", help="target (repeatable; default: the targets of the ledger / MAPQ / k-mer table)")
     p.add_argument("--policy", help="select rows of this policy in tables that have a policy column; written into the gate table")
     p.add_argument("--ledger", help="stored gate table / ledger (control_id, status, where, summary, reason, result, n_cells, cells)")
+    p.add_argument("--ledger-equivalence", dest="ledger_equivalence", action="append",
+                   help="run_id=<reason> | panel_md5=<reason> | count_store_md5=<reason>: declare a ledger of another run / panel equivalent")
     p.add_argument("--carry", help="controls carried from --ledger (e.g. C01-C10; default: every control the ledger holds)")
     p.add_argument("--not-tested", dest="not_tested", action="append", help="Cxx=reason: declare a control NOT_TESTED (repeatable)")
     p.add_argument("--allow-not-tested", dest="allow_not_tested", action="append",
