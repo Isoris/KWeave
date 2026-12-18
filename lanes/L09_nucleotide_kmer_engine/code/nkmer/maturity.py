@@ -102,18 +102,33 @@ MATURITY = {
     # ---- CLI commands of nkmer_cli.py
     "cli:selftest": ("cli", TESTED, "synthetic fixture end to end"),
     "cli:discover": ("cli", TESTED, "see step:discover"),
-    "cli:dosage": ("cli", TESTED, "0.3.0 tables: see step:dosage_estimators; the default result states of this command use the generic catalogue path, "
-                   "which is [EXPERIMENTAL] (step:result_state_generic_catalogue_path)"),
+    "cli:dosage": ("cli", TESTED, "the command's own core (catalogue + counting + the 0.3.0 tables, step:dosage_estimators). Outputs that rest "
+                   "on another step carry that step's key and label, and a file takes the lowest label it holds: the default result "
+                   "states (step:result_state_generic_catalogue_path [EXPERIMENTAL]) and --cram (step:count_cram_native [EXPERIMENTAL])"),
     "cli:states": ("cli", TESTED, "see step:result_state; the follow-up tables it may write carry their own labels"),
-    "cli:export": ("cli", TESTED, "see the export:* rows; the VCF and the set files are [EXPERIMENTAL]"),
+    "cli:export": ("cli", TESTED, "the command's own core (long table, matrices, annotation, covariates: export:* [TESTED]); the VCF and the "
+                   "set files carry their own key and label (export:vcf, export:plink_set, export:regenie_* [EXPERIMENTAL])"),
     "cli:profile": ("cli", TESTED, "multi-k similarity profile: planted fixture (tests/test_nkmer.py)"),
     "cli:spectrum": ("cli", TESTED, "multiplicity spectrum: planted fixture"),
     "cli:throughput": ("cli", TESTED, "speed measurement on a synthetic sequence; thread count must not change the result (asserted)"),
     "cli:settings": ("cli", TESTED, "prints the settings block"),
-    "cli:cram-plan": ("cli", TESTED, "prints the samtools command (dry mode); with --regions-bed it plans a region-mode source: see step:count_region_mode"),
+    "cli:cram-plan": ("cli", TESTED, "prints the samtools command (dry mode; tested: the command text). It runs nothing, so its label is that of "
+                      "the printing; USING a region-mode plan as the read source of a dosage is step:count_region_mode "
+                      "[METHOD NOT YET CORRECT] (announced when --regions-bed is given)"),
     "cli:control-matrix": ("cli", TESTED, "prints the 19 controls"),
     "cli:rebuild": ("cli", TESTED, "panel rebuild on another assembly version and word-state comparison: planted tests (tests/test_fc07b_panel.py)"),
     "cli:maturity": ("cli", TESTED, "prints this table"),
+    "cli:gate": ("cli", TESTED, "gate table from stored tables through gate.ControlLedger / gate_table (computes C11-C18, carries C01-C10 / C19 "
+                 "from a stored ledger): planted POS- and must-fail NEG- cases, a control without input reads NOT_RUN and fails "
+                 "(tests/test_wl142_commands.py); the controls keep their own labels (step:gate_controls_C11_C18, step:gate_C15_C17_single_family)"),
+    "cli:followup": ("cli", EXPERIMENTAL, "see step:followup_counting_pass; the follow-up tables carry their own labels (report_table:*)"),
+    "step:followup_counting_pass": ("step", EXPERIMENTAL, "one pass per fish: tiling-word counts + records kept in the plan regions (WL142, "
+                                    "18 Dec 2026); a planted deletion is recovered end to end from a BAM (tests/test_wl142_commands.py); "
+                                    "not yet run on real reads"),
+    "step:count_cram_native": ("step", EXPERIMENTAL, "dosage --cram: native samtools route (no WSL). The pipeline is checked with a planted "
+                               "samtools stand-in (identical counts to the BAM reader); the BAM-against-CRAM identity test with a real "
+                               "samtools is skipped where samtools is not installed (development machine, 18 Dec 2026) "
+                               "{missing runtime dependency}"),
     "cli:crosshap": ("cli", EXPERIMENTAL, "cross-haplotype shared-word table (17 Dec 2026): see step:crosshap_copy_words, step:crosshap_array_words"),
     # ---- cross-haplotype shared words (KWeave stage 1b of the ObjectWeave r3 plan, 17 Dec 2026)
     "step:crosshap_copy_words": ("step", EXPERIMENTAL, "copy x copy shared words, Jaccard, containment, word classes against the genome, "

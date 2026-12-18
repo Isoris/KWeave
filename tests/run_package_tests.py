@@ -19,12 +19,15 @@ TABLE = [
      "the lane ran the files one at a time (106 tests); test_legacy_regression reads legacy scripts by absolute path"),
     ("L09", "lanes/L09_nucleotide_kmer_engine/code", [["-W", "ignore", "-m", "unittest", "discover", "-s", "tests", "-b"]], [],
      "the lane ran the files one at a time (188 tests, over 5 min in total); run per file with -p test_<name>.py"),
-    # nkmer 0.4.0 (branch review-2026-12-08): result states, gate controls C11-C19, default follow-up, report, exports.
+    # nkmer 0.4.4: every test file of the package (26 files since 18 Dec 2026, WL142 added test_wl142_commands).
     # One pytest process per file, each under 5 min:  python -B tests/run_package_tests.py L09s
     ("L09s", "lanes/L09_nucleotide_kmer_engine/code",
      [["-W", "ignore", "-m", "pytest", f"tests/{t}.py", "-q", "-p", "no:cacheprovider"] for t in
-      ("test_wl70_c11_c19", "test_wl70_result_state", "test_followup", "test_report_states", "test_export", "test_maturity", "test_nkmer",
-       "test_fc07b_gate", "test_fc07c_fixround", "test_crosshap")], [],
+      ("test_addendum1", "test_closing_fix_2026_12_17", "test_confirm_fix_2026_12_12", "test_crosshap", "test_export",
+       "test_export_fix_2026_12_12", "test_fc07b_controls", "test_fc07b_depth", "test_fc07b_depth_cells", "test_fc07b_depth_mechanics",
+       "test_fc07b_gate", "test_fc07b_panel", "test_fc07b_stream", "test_fc07c_fixround", "test_fc07e_mapq_bins",
+       "test_fc07e_mapq_driver", "test_fc07f_extra_panels", "test_followup", "test_maturity", "test_membership", "test_nkmer",
+       "test_report_states", "test_reverify_fix_2026_12_12", "test_wl142_commands", "test_wl70_c11_c19", "test_wl70_result_state")], [],
      "pytest, one file per process; synthetic fixtures and planted fish only (no read set of a fish is opened)"),
 ]
 

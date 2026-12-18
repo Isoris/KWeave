@@ -8,8 +8,17 @@
   python nkmer_cli.py throughput           measured speed on a synthetic sequence
   python nkmer_cli.py settings             the one settings block (existing values vs proposals)
   python nkmer_cli.py states     ...       result states + class notes + CC-aware report from a metrics table (no reads)
-  python nkmer_cli.py export     ...       GWAS / QTL exports (VCF, long TSV, matrices, annotation, covariates, sets)
+  python nkmer_cli.py export     ...       GWAS / QTL exports (VCF, long TSV, matrices, annotation, covariates, sets);
+                                           --family-membership + --membership-registry: registered family membership
+  python nkmer_cli.py gate       ...       gate table C01-C19 of one fish from stored tables (computes C11-C18; C01-C10 /
+                                           C19 carried from a stored ledger or declared; no input = NOT_RUN, never PASS)
+  python nkmer_cli.py followup   ...       counting pass of the default follow-up (tiling words + kept records) and its tables
+  python nkmer_cli.py cram-plan  ...       the samtools command of a CRAM source (dry mode; runs nothing)
+  python nkmer_cli.py control-matrix       the 19 controls;  rebuild ...: panel on another assembly version;  crosshap ...
   python nkmer_cli.py maturity   [--out F] [--markdown]   maturity label of every step, export and command
+
+CRAM: `dosage --cram sample=file.cram --cram-reference ref.fa [--samtools path]` decodes the file with a native samtools
+(full decode, no WSL; the header @SQ lines are checked against ref.fa.fai first). [EXPERIMENTAL] step:count_cram_native.
 
 Every command prints its maturity label ([TESTED] / [EXPERIMENTAL] / [METHOD NOT YET CORRECT]); a step labelled
 [METHOD NOT YET CORRECT] raises a run-time warning (nkmer/maturity.py).
@@ -123,17 +132,20 @@ def cmd_discover(args):
 
 def cmd_dosage(args):
     args = _resolve(args)
-    if not args.reads and not args.bam:
-        sys.exit("dosage needs --reads sample=file[,file] (FASTA / FASTQ, .gz accepted) or --bam sample=file")
+    if not args.reads and not args.bam and not args.cram:
+        sys.exit("dosage needs --reads sample=file[,file] (FASTA / FASTQ, .gz accepted), --bam sample=file or --cram sample=file")
+    S0 = Settings()
+    pol = nkmer.ReadPolicy(args.min_base_quality, S0.drop_flags, not args.drop_duplicates, args.pair_policy)
+    crams = _cram_sources(args, pol)            # checked BEFORE the catalogue: samtools, reference + .fai, files
     _assembly(args)      # N8: a reference without its --assembly-version is refused before any counting, not after
     cat, S = _catalogue(args)
     cat.write(args.out)
     kmers = cat.markers.kmer_int.to_numpy()
     est, mc, cd, met = [], [], [], []
-    pol = nkmer.ReadPolicy(args.min_base_quality, S.drop_flags, not args.drop_duplicates, args.pair_policy)
     print(f"read policy: {pol.key()}")
     sources = [(s, nkmer.FastxSource(f.split(","), sample=s, policy=pol, read_source="full")) for s, f in (x.split("=", 1) for x in args.reads or [])]
     sources += [(s, nkmer.BamSource(f, sample=s, policy=pol, read_source="full")) for s, f in (x.split("=", 1) for x in args.bam or [])]
+    sources += crams
     for sample, src in sources:
         counts, _rep = nkmer.count_reads(kmers, cat.k, src, cache_dir=args.cache_dir, source_id=src.source_id,
                                          target_set_hash=cat.targets.hash(), settings=S, log=print, policy=pol,
@@ -149,6 +161,41 @@ def cmd_dosage(args):
         _states_and_exports(pd.concat(met, ignore_index=True), args, estimates=pd.concat(est), cat=cat)
     print(pd.concat(est)[["sample", "level", "group", "estimator", "estimate", "n_regions", "n_tracts", "status", "qc_flags"]].to_string(index=False))
     print(f"wrote {args.out}")
+
+
+def _pairs(values, what):
+    out = []
+    for x in values or []:
+        if "=" not in x:
+            sys.exit(f"{what} {x!r}: give sample=file")
+        out.append(tuple(x.split("=", 1)))
+    return out
+
+
+def _cram_sources(args, pol, require_sorted=False):
+    """[(sample, CramSource)] of --cram sample=file (native samtools route, full decode). Everything is checked before a
+    record is read: the reference the CRAMs were aligned to (--cram-reference, with .fai), samtools, each file."""
+    crams = _pairs(getattr(args, "cram", None), "--cram")
+    if not crams:
+        return []
+    from nkmer.cramsource import CramSource, SamtoolsNotFoundError, check_reference_files
+    from nkmer import maturity as MT
+    MT.announce("step:count_cram_native")
+    try:
+        ref = check_reference_files(getattr(args, "cram_reference", None))
+    except (ValueError, FileNotFoundError) as e:
+        sys.exit(f"--cram: {e}")
+    out = []
+    for s, f in crams:
+        src = CramSource(f, reference=ref, sample=s, policy=pol, mode="full", launcher="native",
+                         samtools=getattr(args, "samtools", None) or "samtools", samtools_threads=getattr(args, "samtools_threads", 2))
+        try:
+            argv = src.preflight()
+        except (SamtoolsNotFoundError, FileNotFoundError, ValueError) as e:
+            sys.exit(f"--cram {s}: {e}")
+        print(f"[cram] {s}: {' '.join(argv)}  (header @SQ checked against {ref}.fai before any record is counted)")
+        out.append((s, src))
+    return out
 
 
 def _assembly(args):
@@ -236,9 +283,22 @@ def cmd_export(args):
     src = args.states or args.estimates
     args.out = args.out or os.path.join(os.path.dirname(os.path.abspath(src)), "export")
     fai = core.read_fai(args.reference) if args.reference else None
+    fm = None
+    if args.family_membership or args.membership_registry:
+        if not (args.family_membership and args.membership_registry):
+            sys.exit("--family-membership needs --membership-registry (and the reverse): membership is read only from a registered, "
+                     "id-keyed table (registry columns path, md5, copy_column, family_column, id_space, membership_basis, method_reference)")
+        from nkmer import membership as MB
+        try:
+            fm = MB.load_family_membership(args.family_membership, registry=args.membership_registry)
+        except ValueError as e:
+            sys.exit(f"--family-membership refused: {e}")
+        print(f"[membership] {args.family_membership}: {len(fm)} rows (registry {args.membership_registry})")
+    extra = dict(membership_min_share=args.membership_min_share) if args.membership_min_share is not None else {}
     ex = EX.export_all(args.out, states=read(args.states), estimates=read(args.estimates), annotation=read(args.annotation),
                        pedigree=args.pedigree, k=args.k or Settings().k, contig_lengths={c: v[0] for c, v in fai.items()} if fai else None,
-                       min_fish=args.min_fish, version=nkmer.__version__, dosage_ranges=args.dosage_ranges, **_export_kw(args))
+                       min_fish=args.min_fish, version=nkmer.__version__, dosage_ranges=args.dosage_ranges, family_membership=fm,
+                       **extra, **_export_kw(args))
     for k_, v in ex.items():
         print(f"{k_}\t{v}")
     if "vcf" not in ex:
@@ -392,11 +452,90 @@ def cmd_control_matrix(args):
 
 def cmd_rebuild(args):
     cat, comp = nkmer.rebuild(args.targets, args.reference, old_reference=args.old_reference, old_panel_dir=args.old_panel, mask_bed=args.mask_bed,
-                              out_dir=args.out, k=args.k, cache_dir=args.cache_dir, near_match=False,
+                              out_dir=args.out, k=args.k, cache_dir=args.cache_dir, near_match=False, targets_fasta=args.targets_fasta,
                               haplotypes=dict(x.split("=", 1) for x in args.haplotype) if args.haplotype else None)
     print("panel version", cat.panel_version, "reference sha256", cat.manifest["reference_sha256"])
     if comp is not None:
         print(comp["counts"].to_string(index=False))
+
+
+def _kv(values, what):
+    out = {}
+    for x in values or []:
+        if "=" not in x:
+            sys.exit(f"{what} {x!r}: give CONTROL=reason (e.g. C19='no long reads for this fish')")
+        k_, v = x.split("=", 1)
+        out[k_.strip()] = v.strip()
+    return out
+
+
+def cmd_gate(args):
+    """Gate table of one fish from stored inputs (nkmer/gate_run.py). Computes C11-C18; carries C01-C10 (and C19) from a
+    stored ledger; a control no input reached is NOT_RUN (gate_state FAIL_MISSING), never PASS."""
+    from nkmer import gate_run as GR
+    binding = None
+    b = (args.panel_reference_sha256, args.approved_reference_sha256, args.assembly_version)
+    if any(b):
+        if not all(b):
+            sys.exit("reference binding needs all three: --panel-reference-sha256, --approved-reference-sha256, --assembly-version")
+        binding = dict(panel_reference_sha256=b[0], approved_reference_sha256=b[1], assembly_version=b[2])
+    out = args.out or os.path.join(os.getcwd(), f"gate_{args.sample}_{datetime.date.today().isoformat()}")
+    try:
+        G, _side = GR.gate_from_stored(
+            args.sample, out, targets=args.target, policy=args.policy, ledger=args.ledger, carry=args.carry,
+            not_tested=_kv(args.not_tested, "--not-tested"), mapq_rows=args.mapq_rows, kmer_rows=args.kmer_rows,
+            depth_rows=args.depth_rows, c12_pairs=args.c12_pair, parity=args.parity, parity_read_source=args.parity_read_source,
+            spike_controls=args.spike_controls, spike_seed=args.spike_seed, panel_dir=args.panel_dir, level=args.level,
+            unit_level=args.unit_level, holdout_level=args.holdout_level, holdout_fraction=args.holdout_fraction,
+            holdout_reps=args.holdout_reps, holdout_seed=args.holdout_seed, lineage_level=args.lineage_level,
+            filter_record=args.filter_record, word_classes=args.word_classes.split(",") if args.word_classes else None,
+            allow_not_tested=_kv(args.allow_not_tested, "--allow-not-tested"), reference_binding=binding,
+            bind_columns=dict(run_id=args.run_id, count_store_md5=args.count_store_md5, panel_md5=args.panel_md5,
+                              panel_version=args.panel_version),
+            real_fish=not args.planted)
+    except (GR.GateInputError, ValueError) as e:
+        sys.exit(f"gate: {e}")
+    w = G.pivot(index="target", columns="control_id", values="gate_state")
+    print(w.to_string())
+    print(G.drop_duplicates("target")[["target", "call_gate"]].to_string(index=False))
+    print(f"run_state: {G.run_state.value_counts().to_dict()}; wrote {os.path.join(out, 'gate_C01_C19.tsv')}")
+
+
+def cmd_followup(args):
+    """The counting pass of the default follow-up (nkmer/followup_pass.py)."""
+    from nkmer import followup_pass as FP, maturity as MT
+    for k_ in ("step:followup_counting_pass", "step:followup_intervals", "step:followup_chance_check", "step:followup_depth_guard"):
+        MT.announce(k_)
+    if not args.reference:
+        args.reference = os.environ.get("NKMER_REFERENCE") or _paths().get("reference")
+        if not args.reference:
+            sys.exit("followup needs --reference (the FASTA of the target coordinates, with .fai)")
+        print(f"[resolve] reference = {args.reference} (NKMER_REFERENCE or nkmer_paths.json)")
+    if not (args.reads or args.bam or args.cram):
+        sys.exit("followup needs the reads of the fish: --bam sample=file (placed records: tiling words + kept records), "
+                 "--cram sample=file (with --cram-reference), or --reads sample=file (tiling words only, no junction search)")
+    pol = nkmer.ReadPolicy(0, Settings().drop_flags, True, "both")
+    src = {}
+    for s, f in _pairs(args.bam, "--bam"):
+        src[s] = nkmer.BamRecordSource(f, sample=s, drop_flags=pol.drop_flags).records
+    for s, c in _cram_sources(args, pol):
+        src[s] = c.records
+    for s, f in _pairs(args.reads, "--reads"):
+        src[s] = (lambda fs=f.split(","), s_=s: iter(nkmer.FastxSource(fs, sample=s_, policy=pol)))
+    cd = None
+    if args.control_depth:
+        t = pd.read_csv(args.control_depth, sep="\t", comment="#")
+        cd = dict(zip(t["sample"].astype(str), t.control_depth.astype(float)))
+    out = args.out or os.path.join(os.path.dirname(os.path.abspath(args.states)), f"followup_{datetime.date.today().isoformat()}")
+    S = pd.read_csv(args.states, sep="\t", comment="#")
+    if args.policy and "policy" in S.columns:
+        S = S[S.policy.astype(str) == args.policy]
+    f = FP.run_followup(S, args.target_intervals, args.reference, src, out, control_depth=cd, pedigree=args.pedigree,
+                        pad=args.pad, step=args.step, per_tile=args.per_tile, threads=args.threads,
+                        max_flagged_share=None if args.no_share_rule else FP.FU.MAX_FLAGGED_SHARE)
+    print(f["summary"].to_string(index=False))
+    print(f"{len(f['not_followed'])} row(s) not followed or followed in part (FOLLOWUP_not_followed.tsv gives the reason)")
+    print(f"wrote {out}")
 
 
 def _export_args(p):
@@ -471,7 +610,13 @@ def main(argv=None):
         p.add_argument("--background", help="own (default), all, or haplotype name(s) separated by commas")
         if name == "dosage":
             p.add_argument("--reads", action="append", help="sample=file[,file] FASTA / FASTQ (.gz ok); repeatable")
-            p.add_argument("--bam", action="append", help="sample=file BAM (pure-Python reader; CRAM is not read here)")
+            p.add_argument("--bam", action="append", help="sample=file BAM (pure-Python reader; for a CRAM use --cram)")
+            p.add_argument("--cram", action="append", help="sample=file CRAM, decoded by a native samtools (full decode; needs "
+                           "--cram-reference) [EXPERIMENTAL] step:count_cram_native; repeatable")
+            p.add_argument("--cram-reference", dest="cram_reference",
+                           help="FASTA (with .fai) the CRAMs were aligned to; checked against the @SQ lines of each header")
+            p.add_argument("--samtools", help="samtools executable (default: NKMER_SAMTOOLS, else samtools on PATH)")
+            p.add_argument("--samtools-threads", dest="samtools_threads", type=int, default=2, help="samtools -@ (default 2)")
             p.add_argument("--min-base-quality", type=int, default=Settings().min_base_quality)
             p.add_argument("--drop-duplicates", action="store_true", help="drop reads flagged 0x400 (default: kept)")
             p.add_argument("--pair-policy", default=Settings().pair_policy, choices=["both", "first_only"])
@@ -505,6 +650,71 @@ def main(argv=None):
     p.add_argument("--k", type=int)
     p.add_argument("--min-fish", type=int, default=3, help="tested fish per group for a fixed difference row (default 3)")
     p.add_argument("--dosage-ranges", action="store_true", help="also list group pairs with disjoint dosage ranges (descriptive)")
+    p.add_argument("--family-membership", dest="family_membership",
+                   help="id-keyed family membership table (copy id -> family id); must be a row of --membership-registry")
+    p.add_argument("--membership-registry", dest="membership_registry",
+                   help="registry TSV (path, md5, copy_column, family_column, id_space, membership_basis, method_reference)")
+    p.add_argument("--membership-min-share", dest="membership_min_share", type=float,
+                   help="share of copy features the membership must cover before gene_family is [TESTED] (export default)")
+    p.add_argument("--out")
+    p = sub.add_parser("gate", help="gate table C01-C19 of one fish from stored counts and tables (computes C11-C18)")
+    p.add_argument("--sample", required=True, help="fish id (one fish per call)")
+    p.add_argument("--target", action="append", help="target (repeatable; default: the targets of the ledger / MAPQ / k-mer table)")
+    p.add_argument("--policy", help="select rows of this policy in tables that have a policy column; written into the gate table")
+    p.add_argument("--ledger", help="stored gate table / ledger (control_id, status, where, summary, reason, result, n_cells, cells)")
+    p.add_argument("--carry", help="controls carried from --ledger (e.g. C01-C10; default: every control the ledger holds)")
+    p.add_argument("--not-tested", dest="not_tested", action="append", help="Cxx=reason: declare a control NOT_TESTED (repeatable)")
+    p.add_argument("--allow-not-tested", dest="allow_not_tested", action="append",
+                   help="Cxx=reason: allow-list of the author (a NOT_TESTED control then reads ALLOWED_NOT_TESTED; never a FAIL_RULE)")
+    p.add_argument("--mapq-rows", dest="mapq_rows", help="C11: long table sample, target, method, estimator, control_set, "
+                   "min_base_quality, duplicates, mapq_column, estimate")
+    p.add_argument("--kmer-rows", dest="kmer_rows", help="C12: k-mer estimate rows (sample, target, estimator, estimate, estimand, unit, "
+                   "n_units_reference, control_set)")
+    p.add_argument("--depth-rows", dest="depth_rows", help="C12: depth rows (sample, target, estimator, mapq_policy, estimate, unit, n_units_reference)")
+    p.add_argument("--c12-pair", dest="c12_pair", action="append", help="C12: kmer_estimator:depth_estimator:mapq_column (repeatable)")
+    p.add_argument("--parity", help="C13: validation.region_parity rows (sample, read_source, row_type, name, ...)")
+    p.add_argument("--parity-read-source", dest="parity_read_source", default="regions+unmapped")
+    p.add_argument("--spike-controls", dest="spike_controls", help="C14: control-word counts of the fish (control_set, gc_count, count[, group])")
+    p.add_argument("--spike-seed", dest="spike_seed", type=int, default=20261207)
+    p.add_argument("--panel-dir", dest="panel_dir", help="C15-C17: stored catalogue folder (marker_candidates.tsv, marker_copy_incidence.tsv, targets.tsv)")
+    p.add_argument("--level", help="C15-C17: level whose groups are rebuilt (e.g. family)")
+    p.add_argument("--unit-level", dest="unit_level", help="C15-C17: level whose groups are the carriers (e.g. copy)")
+    p.add_argument("--holdout-level", dest="holdout_level", help="C16: leave out every value of this level in turn")
+    p.add_argument("--holdout-fraction", dest="holdout_fraction", type=float, help="C16: leave out a random share of the copies")
+    p.add_argument("--holdout-reps", dest="holdout_reps", type=int, default=3)
+    p.add_argument("--holdout-seed", dest="holdout_seed", type=int, default=20261207)
+    p.add_argument("--lineage-level", dest="lineage_level", help="C17: level that holds the lineage of each copy")
+    p.add_argument("--filter-record", dest="filter_record", help="C18: filter record table (gate_controls.filter_record)")
+    p.add_argument("--word-classes", dest="word_classes", help="C18: word sets that must be recorded (comma list; default all)")
+    p.add_argument("--panel-reference-sha256", dest="panel_reference_sha256")
+    p.add_argument("--approved-reference-sha256", dest="approved_reference_sha256")
+    p.add_argument("--assembly-version", dest="assembly_version")
+    p.add_argument("--run-id", dest="run_id")
+    p.add_argument("--count-store-md5", dest="count_store_md5")
+    p.add_argument("--panel-md5", dest="panel_md5")
+    p.add_argument("--panel-version", dest="panel_version")
+    p.add_argument("--planted", action="store_true", help="planted / fixture data: evidence paths may name a fixture (never for a real fish)")
+    p.add_argument("--out")
+    p = sub.add_parser("followup", help="counting pass of the default follow-up: tiling words + kept records, then the follow-up tables")
+    p.add_argument("--states", required=True, help="RESULT_STATE_per_fish_x_target.tsv of dosage / states")
+    p.add_argument("--target-intervals", dest="target_intervals", required=True,
+                   help="target, contig, start0, end (assembled copies / intervals of each target; 0-based, half open)")
+    p.add_argument("--reference", help="FASTA (with .fai) of the target coordinates (default: NKMER_REFERENCE / nkmer_paths.json)")
+    p.add_argument("--bam", action="append", help="sample=file BAM (placed records)")
+    p.add_argument("--cram", action="append", help="sample=file CRAM (native samtools; needs --cram-reference)")
+    p.add_argument("--cram-reference", dest="cram_reference")
+    p.add_argument("--samtools")
+    p.add_argument("--samtools-threads", dest="samtools_threads", type=int, default=2)
+    p.add_argument("--reads", action="append", help="sample=file[,file] FASTA / FASTQ: tiling words only (no placement, no junction search)")
+    p.add_argument("--control-depth", dest="control_depth", help="table sample, control_depth (default: control_depth column of --states)")
+    p.add_argument("--policy", help="state rows of this policy only (when --states holds several)")
+    p.add_argument("--pedigree", help="fish table for the CC-aware report (BroodLink covariates names)")
+    p.add_argument("--pad", type=int, default=300_000, help="flank on each side of a target span (bp, default 300000)")
+    p.add_argument("--step", type=int, default=200, help="tile length (bp, default 200)")
+    p.add_argument("--per-tile", dest="per_tile", type=int, default=3, help="single-copy words per tile (default 3)")
+    p.add_argument("--threads", type=int, default=2, help="threads of the reference scan (default 2)")
+    p.add_argument("--no-share-rule", dest="no_share_rule", action="store_true",
+                   help="follow every row in a trigger state (switch off the fewer-than-half rule)")
     p.add_argument("--out")
     p = sub.add_parser("profile")
     p.add_argument("--fasta", required=True)
@@ -536,6 +746,7 @@ def main(argv=None):
     p = sub.add_parser("rebuild", help="rebuild a panel on another assembly version and compare word states")
     p.add_argument("--targets", required=True)
     p.add_argument("--reference", required=True)
+    p.add_argument("--targets-fasta", help="FASTA of the sequence-only targets (seq_id column), as for dosage")
     p.add_argument("--old-reference")
     p.add_argument("--old-panel")
     p.add_argument("--mask-bed")
@@ -574,7 +785,8 @@ def main(argv=None):
         return 0 if ok else 1
     {"discover": cmd_discover, "dosage": cmd_dosage, "profile": cmd_profile, "spectrum": cmd_spectrum,
      "throughput": cmd_throughput, "settings": cmd_settings, "cram-plan": cmd_cram_plan, "control-matrix": cmd_control_matrix,
-     "rebuild": cmd_rebuild, "states": cmd_states, "export": cmd_export, "maturity": cmd_maturity}[args.cmd](args)
+     "rebuild": cmd_rebuild, "states": cmd_states, "export": cmd_export, "maturity": cmd_maturity, "gate": cmd_gate,
+     "followup": cmd_followup}[args.cmd](args)
     return 0
 
 

@@ -46,5 +46,7 @@ from . import membership
 # 17 Dec 2026 (branch feat/crosshap-words-2026-12-17): cross-haplotype shared-word table [EXPERIMENTAL]
 from . import crosshap
 
+# nkmer 0.4.4 (branch feat/wl142-cram-gate-2026-12-18): commands gate and followup, dosage --cram (native samtools),
+# export --family-membership (no counting, panel or state rule changed)
 # nkmer 0.4.2 (same branch): fix round 2 after the re-verify of 12 Dec 2026 (N1-N17)
-__version__ = "0.4.3"
+__version__ = "0.4.4"

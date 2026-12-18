@@ -57,17 +57,21 @@ report_table:clip_clusters	report_table	clip_clusters	[TESTED]	see step:followup
 report_table:per_copy	report_table	per_copy	[EXPERIMENTAL]	passes the caller's per-copy rows through; the per-copy word logic of the first cohort follow-up is not packaged
 cli:selftest	cli	selftest	[TESTED]	synthetic fixture end to end
 cli:discover	cli	discover	[TESTED]	see step:discover
-cli:dosage	cli	dosage	[TESTED]	0.3.0 tables: see step:dosage_estimators; the default result states of this command use the generic catalogue path, which is [EXPERIMENTAL] (step:result_state_generic_catalogue_path)
+cli:dosage	cli	dosage	[TESTED]	the command's own core (catalogue + counting + the 0.3.0 tables, step:dosage_estimators). Outputs that rest on another step carry that step's key and label, and a file takes the lowest label it holds: the default result states (step:result_state_generic_catalogue_path [EXPERIMENTAL]) and --cram (step:count_cram_native [EXPERIMENTAL])
 cli:states	cli	states	[TESTED]	see step:result_state; the follow-up tables it may write carry their own labels
-cli:export	cli	export	[TESTED]	see the export:* rows; the VCF and the set files are [EXPERIMENTAL]
+cli:export	cli	export	[TESTED]	the command's own core (long table, matrices, annotation, covariates: export:* [TESTED]); the VCF and the set files carry their own key and label (export:vcf, export:plink_set, export:regenie_* [EXPERIMENTAL])
 cli:profile	cli	profile	[TESTED]	multi-k similarity profile: planted fixture (tests/test_nkmer.py)
 cli:spectrum	cli	spectrum	[TESTED]	multiplicity spectrum: planted fixture
 cli:throughput	cli	throughput	[TESTED]	speed measurement on a synthetic sequence; thread count must not change the result (asserted)
 cli:settings	cli	settings	[TESTED]	prints the settings block
-cli:cram-plan	cli	cram-plan	[TESTED]	prints the samtools command (dry mode); with --regions-bed it plans a region-mode source: see step:count_region_mode
+cli:cram-plan	cli	cram-plan	[TESTED]	prints the samtools command (dry mode; tested: the command text). It runs nothing, so its label is that of the printing; USING a region-mode plan as the read source of a dosage is step:count_region_mode [METHOD NOT YET CORRECT] (announced when --regions-bed is given)
 cli:control-matrix	cli	control-matrix	[TESTED]	prints the 19 controls
 cli:rebuild	cli	rebuild	[TESTED]	panel rebuild on another assembly version and word-state comparison: planted tests (tests/test_fc07b_panel.py)
 cli:maturity	cli	maturity	[TESTED]	prints this table
+cli:gate	cli	gate	[TESTED]	gate table from stored tables through gate.ControlLedger / gate_table (computes C11-C18, carries C01-C10 / C19 from a stored ledger): planted POS- and must-fail NEG- cases, a control without input reads NOT_RUN and fails (tests/test_wl142_commands.py); the controls keep their own labels (step:gate_controls_C11_C18, step:gate_C15_C17_single_family)
+cli:followup	cli	followup	[EXPERIMENTAL]	see step:followup_counting_pass; the follow-up tables carry their own labels (report_table:*)
+step:followup_counting_pass	step	followup_counting_pass	[EXPERIMENTAL]	one pass per fish: tiling-word counts + records kept in the plan regions (WL142, 18 Dec 2026); a planted deletion is recovered end to end from a BAM (tests/test_wl142_commands.py); not yet run on real reads
+step:count_cram_native	step	count_cram_native	[EXPERIMENTAL]	dosage --cram: native samtools route (no WSL). The pipeline is checked with a planted samtools stand-in (identical counts to the BAM reader); the BAM-against-CRAM identity test with a real samtools is skipped where samtools is not installed (development machine, 18 Dec 2026) {missing runtime dependency}
 cli:crosshap	cli	crosshap	[EXPERIMENTAL]	cross-haplotype shared-word table (17 Dec 2026): see step:crosshap_copy_words, step:crosshap_array_words
 step:crosshap_copy_words	step	crosshap_copy_words	[EXPERIMENTAL]	copy x copy shared words, Jaccard, containment, word classes against the genome, multiplicity, coverage: planted fixtures with hand-computed answers (tests/test_crosshap.py); not validated against an independent answer; k values and word classes are chosen settings
 step:crosshap_array_words	step	crosshap_array_words	[EXPERIMENTAL]	array x array union of words (each copy once), counterpart shares, reciprocal best arrays: planted fixtures; the array tables also carry step:crosshap_label_seeded_membership
