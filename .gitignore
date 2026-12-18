@@ -33,3 +33,4 @@ docs/_pdf_build/
 D_/
 _data/
 # files over 5 MB are refused by tools/sync_from_lanes.py; check with: git ls-files -s | ... before a commit
+!docs/method_figures/*.png

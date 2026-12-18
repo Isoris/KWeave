@@ -47,6 +47,12 @@ groups). It is not a read mapper or a variant caller.
 | HOGweave | OG/HOG integration, copy recovery and physical cluster characterization |
 | KWeave | Multi-k similarity, containment and diagnostic marker discovery |
 
+## Method in pictures
+
+![Words that mark one ancestral gene](docs/method_figures/method_tree_words.png)
+
+Explanation, numbers and limits: [docs/method_figures](docs/method_figures/README.md).
+
 ## Layout
 
 | path | role |
