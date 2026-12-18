@@ -139,6 +139,33 @@ MATURITY = {
     "step:crosshap_label_seeded_membership": ("step", NOT_CORRECT, "the arrays are HOGweave catalogue clusters / family units whose "
                                               "membership is label-seeded (name hits UNION orthogroup genes); every array table takes this "
                                               "label until a sequence-derived membership is registered"),
+    # ---- controls that run by default and the measurement line (kweave_measure, WL142 MS25, 18 Dec 2026)
+    "step:default_controls": ("step", EXPERIMENTAL, "discover / dosage plan every control (RUN / NOT_RUN / NOT_APPLICABLE), add NEG- absent "
+                              "words, refuse a table without single-copy controls; gate --control-plan enters NOT_RUN as NOT_TESTED: planted "
+                              "POS- / NEG- cases incl. a GC-biased fish (tests/test_ms25_controls_default.py); C20-C27 are proposed ids"),
+    "feature:measure_identifiability": ("feature", EXPERIMENTAL, "port of WL57 KW01 (lane tests + planted case; reference side only)"),
+    "feature:measure_estimate": ("feature", EXPERIMENTAL, "port of WL57 KW01 estimate: state rule in parity with the lane's 4,470 stored "
+                                 "cells (COMPUTED, WL142 MS25); dosage / intervals not recomputed {missing runtime dependency}; v0.2 "
+                                 "release policy: NOT FOR RELEASE without a calibration of record"),
+    "feature:measure_calibrate": ("feature", EXPERIMENTAL, "port of WL57 KW02 as a command on the user's own control counts; the lane has no "
+                                  "calibration of record; KWeave ships none"),
+    "feature:measure_passport": ("feature", EXPERIMENTAL, "port of WL57 KW03 / KW07 passport and gate status"),
+    "feature:measure_evidence": ("feature", EXPERIMENTAL, "port of WL58 phase A evidence (lane tests pass)"),
+    "feature:measure_sufficiency": ("feature", EXPERIMENTAL, "port of WL58 B3.3 empirical sufficiency (lane tests pass); parity not run"),
+    "feature:measure_precision": ("feature", EXPERIMENTAL, "port of WL58 W1 / W1.1 (lane tests pass); parity not run"),
+    "feature:measure_formula": ("feature", EXPERIMENTAL, "port of WL58 W3.1 formula interface and HTML cluster report (lane tests pass)"),
+    "feature:measure_report": ("feature", EXPERIMENTAL, "reviewer-proof default report (rule 11): planted tests incl. same dosage at 3x and "
+                               "30x and NOT_TESTABLE under the control-depth minimum (tests/test_ms25_measure.py)"),
+    "feature:measure_relationships": ("feature", EXPERIMENTAL, "port of WL59 two-group relationships; numbers ESTIMATED unless C11-C19 "
+                                      "passed; parity not run"),
+    "feature:measure_depth_dosage": ("feature", EXPERIMENTAL, "port of WL04 K6 depth dosage; planted recovery; parity not run"),
+    "feature:measure_cohort_audit": ("feature", EXPERIMENTAL, "port of WL38 / L31 agreement, Bland-Altman, mixture with BIC and its "
+                                     "NEG- / POS- calibration: planted tests; parity not run"),
+    "feature:measure_pav": ("feature", EXPERIMENTAL, "port of WL38 / L31 PAV states and the false-absence calibration (state rules pav "
+                            "and kw01; the kw01 rule is in parity with L130's 8,850 stored cells, COMPUTED)"),
+    "feature:measure_copy_words": ("feature", EXPERIMENTAL, "port of WL73 per-copy word table: planted tests; parity not run"),
+    "feature:measure_array_controls": ("feature", EXPERIMENTAL, "WL01 k-mer side controls C21-C24 (proposed ids): planted tests; the "
+                                       "5S detector and profiles stay with SatChain"),
     # ---- aamultik (L07)
     "feature:aamultik_profile": ("feature", TESTED, "multi-k pair profiles: synthetic fixture with planted lineages; legacy J4 mode regression-tested"),
     "feature:aamultik_calibrate_rank": ("feature", EXPERIMENTAL, "every threshold is a proposal (author decisions D1-D8 open); the real regression fixture is not in this repository"),

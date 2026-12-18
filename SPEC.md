@@ -203,9 +203,11 @@ open: this version does not decide them.
 
 (The maturity table is section 12.)
 
-- The measurement-sensitivity and cross-information modules of the v0.2 development line (identifiability matrix,
-  calibration grid, sufficiency, cross-information) are development code outside this repository: no calibration of
-  record exists yet, and the specification asks that counting, identifiability and calibration be verified first.
+- The measurement line of the v0.2 development line is ported as `kweave_measure` (`nkmer_cli.py measure`, WL142 MS25,
+  [EXPERIMENTAL], MANUAL section 17). Its dosage, power and cross-information outputs stay NOT FOR RELEASE until a
+  calibration of record exists (`calibrate` runs on the user's own counts; KWeave ships no calibration). The
+  cross-information module (`kweave_measure/crossinfo.py`) has no command. The object-graph code of that line
+  (`hogweave_graph`) belongs to HOGweave and is not ported.
 - A region-mode counting pass (region extraction as the read source) for the follow-up or for a dosage
   (`step:count_region_mode` [METHOD NOT YET CORRECT]). The full-decode pass is the command `followup` (0.4.4).
 - The C19 long-read pass (designed, not run).
@@ -326,6 +328,22 @@ features, and reports copies matched / not matched. Command line (0.4.4): `expor
 | `step:crosshap_copy_words` | [EXPERIMENTAL] | copy x copy shared words, Jaccard, containment, word classes against the genome, multiplicity, coverage: planted fixtures with hand-computed answers (tests/test_crosshap.py); not validated against an independent answer; k values and word classes are chosen settings |
 | `step:crosshap_array_words` | [EXPERIMENTAL] | array x array union of words (each copy once), counterpart shares, reciprocal best arrays: planted fixtures; the array tables also carry step:crosshap_label_seeded_membership |
 | `step:crosshap_label_seeded_membership` | [METHOD NOT YET CORRECT] | the arrays are HOGweave catalogue clusters / family units whose membership is label-seeded (name hits UNION orthogroup genes); every array table takes this label until a sequence-derived membership is registered |
+| `step:default_controls` | [EXPERIMENTAL] | discover / dosage plan every control (RUN / NOT_RUN / NOT_APPLICABLE), add NEG- absent words, refuse a table without single-copy controls; gate --control-plan enters NOT_RUN as NOT_TESTED: planted POS- / NEG- cases incl. a GC-biased fish (tests/test_ms25_controls_default.py); C20-C27 are proposed ids |
+| `feature:measure_identifiability` | [EXPERIMENTAL] | port of WL57 KW01 (lane tests + planted case; reference side only) |
+| `feature:measure_estimate` | [EXPERIMENTAL] | port of WL57 KW01 estimate: state rule in parity with the lane's 4,470 stored cells (COMPUTED, WL142 MS25); dosage / intervals not recomputed {missing runtime dependency}; v0.2 release policy: NOT FOR RELEASE without a calibration of record |
+| `feature:measure_calibrate` | [EXPERIMENTAL] | port of WL57 KW02 as a command on the user's own control counts; the lane has no calibration of record; KWeave ships none |
+| `feature:measure_passport` | [EXPERIMENTAL] | port of WL57 KW03 / KW07 passport and gate status |
+| `feature:measure_evidence` | [EXPERIMENTAL] | port of WL58 phase A evidence (lane tests pass) |
+| `feature:measure_sufficiency` | [EXPERIMENTAL] | port of WL58 B3.3 empirical sufficiency (lane tests pass); parity not run |
+| `feature:measure_precision` | [EXPERIMENTAL] | port of WL58 W1 / W1.1 (lane tests pass); parity not run |
+| `feature:measure_formula` | [EXPERIMENTAL] | port of WL58 W3.1 formula interface and HTML cluster report (lane tests pass) |
+| `feature:measure_report` | [EXPERIMENTAL] | reviewer-proof default report (rule 11): planted tests incl. same dosage at 3x and 30x and NOT_TESTABLE under the control-depth minimum (tests/test_ms25_measure.py) |
+| `feature:measure_relationships` | [EXPERIMENTAL] | port of WL59 two-group relationships; numbers ESTIMATED unless C11-C19 passed; parity not run |
+| `feature:measure_depth_dosage` | [EXPERIMENTAL] | port of WL04 K6 depth dosage; planted recovery; parity not run |
+| `feature:measure_cohort_audit` | [EXPERIMENTAL] | port of WL38 / L31 agreement, Bland-Altman, mixture with BIC and its NEG- / POS- calibration: planted tests; parity not run |
+| `feature:measure_pav` | [EXPERIMENTAL] | port of WL38 / L31 PAV states and the false-absence calibration (state rules pav and kw01; the kw01 rule is in parity with L130's 8,850 stored cells, COMPUTED) |
+| `feature:measure_copy_words` | [EXPERIMENTAL] | port of WL73 per-copy word table: planted tests; parity not run |
+| `feature:measure_array_controls` | [EXPERIMENTAL] | WL01 k-mer side controls C21-C24 (proposed ids): planted tests; the 5S detector and profiles stay with SatChain |
 | `feature:aamultik_profile` | [TESTED] | multi-k pair profiles: synthetic fixture with planted lineages; legacy J4 mode regression-tested |
 | `feature:aamultik_calibrate_rank` | [EXPERIMENTAL] | every threshold is a proposal (author decisions D1-D8 open); the real regression fixture is not in this repository |
 | `feature:aamultik_sixframe` | [TESTED] | planted forward / reverse copies in DNA windows |

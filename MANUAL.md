@@ -200,6 +200,35 @@ A panel without them gives `NOT_TESTABLE` with the flag `NEG_FLOOR_NOT_BELOW_LOW
 panels: the defaults ask for >= 100 testable words and an expected count of >= 30 for one unit; a small group is
 `NOT_TESTABLE` with the flag that names the check.
 
+### 3.5 Controls that run by default (WL142 MS25) [EXPERIMENTAL]
+
+`discover` and `dosage` plan every control before any counting (`kweave_measure/controls.py`) and write
+`CONTROL_PLAN.tsv` into `--out`. Each control has one state: `RUN`, `NOT_RUN` (switched off with a reason, or its
+input is missing; it can never pass) or `NOT_APPLICABLE` (it does not apply to this target class; this is not a pass).
+
+| default | what happens without an option |
+|---|---|
+| GC-matched single-copy controls in >= 2 independent sets (C01) | rows of `target_class SINGLE_COPY`, set from the column `control_set`; one set gives C01 `NOT_RUN` with the reason; no control at all stops the run |
+| GC matching of the normaliser | on; `--no-gc-match` sets C01 `NOT_RUN`, writes `normalisation = not GC-matched` and `[EXPERIMENTAL]` into every estimate row |
+| NEG- absent words (C05) | added when the table has no `NEGATIVE` row: 50 random sequences of 300 bp, base GC 0.40, `numpy default_rng(20261218)` (`default_controls/targets_with_default_controls.tsv`); words found in the reference are dropped by discover |
+| NEG- control split (C03), held-out controls (C04) | computed from the control words |
+| array / high-copy targets (`target_type repeat_unit` / `tandem_array`, or `--array-classes`) | C20 multi-copy controls (`target_class MULTI_COPY_CONTROL`; `NOT_RUN` with the reason when absent), C21 context separability, C22 off-locus mask, C23 repeat-embedded exclusion panel, C24 saturation, C25 spacer / junction words |
+| C15-C17 | `RUN` when a class has >= 2 copies, else `NOT_APPLICABLE`; their pass rules stay open (author) |
+
+Switch a control off only with a reason: `--no-control C05=<reason>` (repeatable). The reason is in the plan header and
+in the column `default_controls_not_run` of `sample_copy_estimates.tsv`; the rows carry `controls_maturity
+[EXPERIMENTAL]`. `--min-control-sets` (default 2) sets the number of independent control sets. A switch without a
+reason, and a table without single-copy controls, stop the run with a message.
+
+`gate --control-plan CONTROL_PLAN.tsv` enters every C01-C19 control that did not run as `NOT_TESTED`; such a control
+cannot be allow-listed (`--allow-not-tested` is ignored for it, with a message), so the call is `FAIL`.
+
+The full table of the 27 control types, with the gate id (C20-C27 are proposed ids) and the pass rule as written:
+`python nkmer_cli.py measure controls --out <dir>` (`CONTROLS_INVENTORY.tsv`).
+
+    python nkmer_cli.py dosage --targets t.tsv --reference ref.fa --reads F1=r.fq.gz --out run1 \
+        --no-control C05=<reason>
+
 ## 4. Result states from a table (no reads)
 
 ```text
@@ -547,3 +576,67 @@ The question, the present behaviour and what a user can do meanwhile are written
   set was PREPARED, NOT RUN as of 9 Dec (it waited for the cohort counting run and the author's go); the in-repository
   `pilot/pilot_5S_miR430.py reads` likewise prints its plan and counts nothing. So the 5S runs give the panel route, not
   a counted read set.
+
+## 17. Measurement line: `nkmer_cli.py measure <command>` (WL142 MS25) [EXPERIMENTAL]
+
+Ported from the lane code of WL57 (KWeave v0.2: identifiability, region estimate, calibration) and WL58 (evidence,
+sufficiency, precision, formula interface, cluster reports), plus WL59 (two-group relationships) and WL04 (depth
+dosage). Every command reads tables you give it (no lane path, no organism, no family name in the code), writes a run
+record `RUN_RECORD_<command>.json` (inputs with md5, parameters with seeds, versions) and a provenance header in every
+table. `--help` on each command lists the columns. Release policy (v0.2): dosage, power and cross-information outputs
+are NOT FOR RELEASE until a calibration of record exists; `passport` says so per library. Estimates are copy
+equivalents relative to the reference, never copy numbers.
+
+| command | input tables | main output | lane |
+|---|---|---|---|
+| `controls` | target table | `CONTROLS_INVENTORY.tsv`, `CONTROL_PLAN.tsv` | WL51 / WL57 / WL01 |
+| `identifiability` | words (word, region), incidence (word, copy, mult) [, spans, sets] | marker resolution matrix and summary, equivalence classes, leave-copy-out / leave-set-out | WL57 KW01 |
+| `estimate` | regions (unit, sample, region, num, den [, locus, control_depth]) | `UNIT_ESTIMATES.tsv` (dosage, 95 % region-bootstrap interval, state, reading) | WL57 KW01 |
+| `calibrate` | control word counts, NEG- word counts, architectures | sensitivity grid, dosage calibration, `CALIBRATION_RECORD.json` (your own run; KWeave ships no calibration) | WL57 KW02 |
+| `passport` | identifiability summary, gate table, control plan [, calibration record] | library passport with release state | WL57 KW03 / KW07 |
+| `evidence` | measurements (object_id, channel, sample, dosage, lo, hi, state, n_regions, n_words), channels | multi-marker evidence, combined status (named states, never averaged), dependency | WL58 A |
+| `sufficiency` / `precision` | values (sample, object, value) + `--groups` with families | sampling sufficiency (random and family-balanced designs); cluster-robust precision, individuals needed, leave-families-out | WL58 B3.3 / W1 |
+| `formula` / `cluster-report` | unit table (unit + layer columns), dosage (sample, unit, dosage) | formula result; self-contained HTML report of one cluster | WL58 W3 |
+| `report` | any estimate table (nkmer `sample_copy_estimates.tsv` or your own) | the default report below | rule 11 |
+| `relationships` | dosage (sample, unit, dosage, state), groups with two groups [, train, layers, gate] | containment with permutation null, profiles, composition, held-out classifier, leakage, leave-outs | WL59 |
+| `depth-dosage` | depth (sample, setting, interval_id, depth), intervals | depth dosage per individual and MAPQ setting side by side; strict / permissive flag; SV lookup | WL04 K6 |
+| `cohort-audit` | estimates (sample, setting, estimate) + `--primary` | agreement between settings (Spearman, Pearson, ICC(A,1) / ICC(C,1)), Bland-Altman against the primary, 1D mixtures k 1-3 with BIC, bootstrap membership, persistence over settings, NEG- / POS- calibration of the BIC choice | WL38 / L31 |
+| `pav` | regions (unit, sample, region, num, den [, setting]) [, control words, NEG- words] | presence / absence states (supported presence / supported absence / ambiguous / insufficient markers); false-absence calibration on each sample's own control words (`--state-rule pav` or `kw01`) | WL38 / L31, L130 |
+| `copy-words` | incidence (word, copy), counts (sample, word, count, expected) | per copy x individual: copy-specific and shared words apart, share found, dosage, FOUND / LOW_SIGNAL / NOT_FOUND / NOT_TESTABLE | WL73 |
+| `array-controls` | word occurrences, context words, mask counts, marker counts (each optional) | C21 context separability, C22 off-locus mask, C23 mask check, C24 saturation; a control without its input is NOT_RUN | WL01 (k-mer side) |
+
+### 17.1 What every summary over individuals writes by default
+
+`estimate`, `report`, `cluster-report`, `relationships` and `depth-dosage` write beside their own tables:
+
+| file | content |
+|---|---|
+| `LOCUS_TABLE.tsv` | per target: n individuals, n not assessed, n families, among-individual SD, among-family SD of family medians, control SD (single-copy; multi-copy for array targets, C20), spread / control SD, orthogonal check (`not declared` unless `--orthogonal`), dependency class, control depth range, unit, `copy_number_status` |
+| `FAMILY_SUMMARY.tsv` | per target x family: n, median, min, max |
+| `EVENTS_BY_FAMILY.tsv` | a low / absent state shared by sibs counts once per family (events) beside the individuals |
+| `EVIDENCE_DEPENDENCY.tsv` | estimators of one read set are `shared reads (not independent)`; `--independent` declares another assay |
+| `CONFOUNDERS_PER_INDIVIDUAL.tsv` / `CONFOUNDER_ASSOCIATION.tsv` | computed: control depth, GC bias of the library (`--control-depth-table`); declared: `--confounders`; association as Spearman rho or eta squared, no p value (a control variable is not a null model) |
+| `ESTIMATES_RAW_AND_ADJUSTED.tsv` | raw estimate beside the estimate adjusted for the numeric confounders, and the family median |
+| `DEPTH_COMMENTS.tsv` | per individual x target: normalisation named, raw and normalised value, control depth, cohort depth range, testability (control depth < `--min-control-depth` 5 and a value under 0.25 -> `NOT_TESTABLE`, never 0), expected precision at this depth, inside / outside the control spread, whether the value holds at the cohort's lowest depth (precision model: counting noise ~ 1 / sqrt(depth), not a downsampling) |
+
+Headers state the sampling (`--sampling` key / value table with unit, n, selection_rule [, seed]; else `sampling not
+declared`) and the confounders (`confounders not declared` when absent). `report --marker-counts` adds the C24
+saturation table; `report --specific-level copy --shared-level cluster` writes copy-specific and shared-word dosage apart.
+
+    python nkmer_cli.py measure estimate --regions regions.tsv --groups fish_families.tsv --control-estimates ctl.tsv --out est
+    python nkmer_cli.py measure report --estimates run1/sample_copy_estimates.tsv --target-col group --groups fish_families.tsv --out rep
+
+### 17.2 Worked examples (lane runs; parity cases, not shipped numbers)
+
+- Copy-level states of three gene clusters (lane WL57 phase 1.3; one of them a TRIM cluster, one a C-type lectin
+  cluster): the ported state rule gives the stored state of 4,470 of 4,470 cells and the stored region pattern of 1,928
+  of 1,928 non-presence cells (COMPUTED, WL142 MS25 parity). Dosage and intervals were not recomputed (the lane's
+  region counts were not read) {missing runtime dependency}.
+- Two configuration groups of one TRIM cluster (lane WL59): `relationships` with `--two-groups` set to the group column;
+  every number stays ESTIMATED until the gate table shows C11-C19 passed.
+- Hierarchical word sets of an NLR cluster (lane L130, 30 fish x 13 word levels): the ported state rule gives the stored
+  state of 8,850 of 8,850 cells (COMPUTED, WL142 MS25 parity). The word levels (copy-specific, OG-shared,
+  family-shared, junction, block-confined) are target-table levels of `discover`; the family-level permutation of
+  that lane is a ScanWeave analysis.
+- A TRIM cluster across 16 read / mapping settings (lane WL38 / L31): `cohort-audit --primary <setting>` and `pav`;
+  parity not run.

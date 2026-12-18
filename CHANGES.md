@@ -4,6 +4,33 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-18: branch `feat/wl142-ports-2026-12-18` (from `feat/wl142-cram-gate-2026-12-18` e5d0838; not released, not pushed)
+
+WL142 item MS25: lane analyses ported into KWeave, controls on by default, the fixes of the WL142 verify round.
+- Verify-round fixes (planted inputs of the independent verifier as tests, `tests/test_wl142_verify_fixes.py`):
+  `gate` refuses a carried ledger without a sample column or with an empty sample (1); compares run_id / panel_md5 /
+  count_store_md5 of the ledger with the call, another run only with `--ledger-equivalence key=reason` (2);
+  re-evaluates carried C03 / C04 / C05 / C13 / C14 from their cells (a stored PASS with failing cells is FAIL_RULE) (3);
+  needs C01, C03, C04 and C05 run for a PASS and writes `call_note` NOT_ASSESSED when no control ran (5).
+  `followup`: an empty read set is "not followed: no reads", control depth under 5 is NOT_TESTABLE (4).
+  `export --membership-registry-md5` pins the registry; a method_reference naming the table itself is refused (6).
+  CRAM: the `@SQ M5` of the header is compared with the reference sequence where present (7).
+- Controls that run by default (`kweave_measure/controls.py`, MANUAL 3.5): `discover` / `dosage` write
+  `CONTROL_PLAN.tsv`, add NEG- absent words when the table has none, stop without single-copy controls, take
+  `--no-control Cxx=reason`, `--min-control-sets`, `--array-classes`; `--no-gc-match` is written into every estimate
+  row (`normalisation`, `default_controls_not_run`, `controls_maturity`). `gate --control-plan` enters NOT_RUN controls
+  as NOT_TESTED (never allow-listed). Proposed control ids C20-C27 (`measure controls`). New estimate columns only;
+  every other number of 0.4.4 is unchanged on the same inputs.
+- `nkmer_cli.py measure <command>` (`kweave_measure`, MANUAL 17): ports of WL57 (identifiability, estimate, calibrate,
+  passport), WL58 (evidence, sufficiency, precision, formula, cluster-report), WL59 (relationships), WL04
+  (depth-dosage), WL38 / L31 (cohort-audit, pav), WL73 (copy-words), the WL01 k-mer side (array-controls), and the
+  reviewer-proof default report (`report`; per-locus table, family events, dependency,
+  confounders raw and adjusted, depth comments). All [EXPERIMENTAL]. Lane module md5s: `tests/measure/SOURCE_md5.tsv`;
+  lane tests copied to `tests/measure/lane_test_*.py` (run them by name; the `hogweave_graph` and lane-adapter tests are
+  not ported). Parity: the state rule gives the stored state of 4,470 / 4,470 WL57 cells and 8,850 / 8,850 L130 cells
+  (COMPUTED).
+- Tests: `tests/test_ms25_controls_default.py`, `tests/test_ms25_measure.py`, `tests/test_ms25_cohort.py`.
+
 ## 2026-12-18: branch `feat/wl142-cram-gate-2026-12-18` (from d50a594 + the README logo commit; not released, not pushed): nkmer 0.4.4
 
 Closes the command-line gaps of the documentation review (WL142 item MS17). No counting, panel, state, gate or export

@@ -93,6 +93,31 @@ pairs (`pair_id`, `seq_a`, `seq_b`, `label`, `label_class`, `family_a`, `family_
 `estimator`, `estimate`, `scale`, `n_members_reference`, `n_markers_*`, `n_regions`, `control_depth_global`, `status`,
 `qc_flags`, `note`), `marker_counts.tsv`, `control_depth.tsv`, `mixture_components.tsv`.
 
+Added in WL142 MS25 (branch `feat/wl142-ports-2026-12-18`): `sample_copy_estimates.tsv` gains `normalisation`
+(`GC-matched single-copy control depth (ratio of sums)` or `not GC-matched (--no-gc-match) [EXPERIMENTAL]`),
+`default_controls_not_run` (comma list of control ids) and `controls_maturity`; every `discover` / `dosage` run writes
+`CONTROL_PLAN.tsv` (`control_id`, `state` RUN / NOT_RUN / NOT_APPLICABLE, `reason`, `applies_to`,
+`n_targets_concerned`; header lines name every control that did not run) and, when NEG- absent words were added,
+`default_controls/targets_with_default_controls.tsv` + `.fa`.
+
+### 5.1b `nkmer_cli.py measure` (kweave_measure) [EXPERIMENTAL]
+
+Every table has a `#` provenance header (command, inputs with md5, parameters, maturity, sampling statement,
+confounders) and a run record `RUN_RECORD_<command>.json`. Estimates are copy equivalents relative to the reference.
+
+| file | key columns |
+|---|---|
+| `UNIT_ESTIMATES.tsv` (`estimate`) | `locus`, `unit`, `sample`, `n_regions`, `dosage`, `lo`, `hi`, `state` (presence / low / absent / ambiguous / insufficient coverage / not resolvable), `state_reading`, `region_pattern`, `n_regions_below_cut`, `n_regions_ge_presence_point`, `expected_obs_at_half`, `control_depth`, `raw_value`, `normalisation`, `cell_seed` |
+| `LOCUS_TABLE.tsv` | `target`, `n_individuals`, `n_not_assessed`, `n_families`, `min`, `median`, `max`, `among_individual_sd`, `among_family_sd_of_medians`, `control_kind`, `control_sd`, `control_sd_note`, `spread_over_control_sd`, `orthogonal_check`, `dependency_class`, `control_depth_min`, `control_depth_max`, `unit`, `copy_number_status` |
+| `EVENTS_BY_FAMILY.tsv` | `target`, `state`, `n_individuals`, `n_events_families`, `families`, `event_rule` |
+| `EVIDENCE_DEPENDENCY.tsv` | `target`, `estimators`, `dependency_class`, `estimators_sharing_reads`, `independent_estimators` |
+| `CONFOUNDERS_PER_INDIVIDUAL.tsv` / `CONFOUNDER_ASSOCIATION.tsv` | `sample`, `control_depth`, `gc_bias_slope`, declared columns / `target`, `confounder`, `kind`, `n`, `association`, `measure` |
+| `ESTIMATES_RAW_AND_ADJUSTED.tsv` | input columns + `estimate_raw`, `estimate_adjusted`, `adjusted_for`, `stratum`, `stratum_median` |
+| `DEPTH_COMMENTS.tsv` | `sample`, `target`, `normalisation`, `raw_value`, `normalised_value`, `control_depth`, `cohort_control_depth_min/max`, `testability` (TESTABLE / NOT_TESTABLE / VALUE_ABOVE_CUT_AT_LOW_CONTROL_DEPTH), `testability_reason`, `expected_rel_se_at_this_depth`, `precision_basis`, `inside_control_spread_of_1`, `expected_rel_se_at_cohort_min_depth`, `holds_at_cohort_min_depth`, `min_depth_method`, `depth_comment` |
+| `CONTROLS_INVENTORY.tsv` / `CONTROL_PLAN.tsv` | `control_id` (C01-C27; C20-C27 proposed), `name`, `tests`, `pass_rule_as_written`, `source`, `nkmer_0_4_4`, `applies_to`, `default` |
+| `RELATIONSHIPS_*.tsv` | `number_state` (ESTIMATED unless every C11-C19 gate control passed, then COMPUTED) + the table's own columns |
+| `DEPTH_DOSAGE_per_individual.tsv` | `sample`, `setting`, `background_depth`, `n_background_intervals`, `cluster`, `n_assembled`, `n_measured`, `dosage_gene_sum`, `dosage_interval`, `note` |
+
 ### 5.2 Result states (new in 0.4.0; written by `dosage` by default and by `states`)
 
 `RESULT_STATE_per_fish_x_target.tsv`, one row per fish x target:

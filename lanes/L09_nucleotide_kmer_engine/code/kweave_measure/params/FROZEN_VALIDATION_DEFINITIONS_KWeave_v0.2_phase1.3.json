@@ -1,0 +1,346 @@
+{
+ "title": "KWeave v0.2 phase 1.3: validation definitions, frozen before the per-cell bootstrap seed and the state readings are applied",
+ "frozen_on": "2026-12-06 12:13:56",
+ "frozen_by": "code lane of WL57",
+ "state_at_freeze": {
+  "why_a_new_file": "independent re-check of phase 1.1 (REPORT_WL57_phase1.1_independent_recheck_2026-12-06.md): five fixes, one of them a verdict rule (B08)",
+  "seen_before_freeze": [
+   "every phase 1 and phase 1.1 result, including the grid with re-centred controls and the decomposition table without re-centring (coverage 0.7597-0.9146)",
+   "the re-check report: 171 words wrongly specific to <copy> (expected change of its dosage <= 0.051, states unchanged); 2 regions of <copy> below 0.25 in >= 90 % of fish; D01 medians before the window (NLR 1.113, TRIM 1.069, C-type lectin 0.958)",
+   "which B08 cells have fewer than 5 architectures"
+  ],
+  "not_run_before_freeze": [
+   "no KW01 run with the corrected incidence split",
+   "no phase 1.2 benchmark",
+   "no new KW02 run (none is planned: the stored grids of phase 1.1 are used)"
+  ],
+  "rule": "as before; phase 1.2 outputs carry the suffix _p1.2; phase 1 and phase 1.1 outputs are kept"
+ },
+ "estimator": {
+  "dosage": "sum over regions of numerator / sum over regions of denominator; region = 150-bp block of the reference (lane rule)",
+  "interval": "2.5 / 97.5 % of 1000 resamplings of the regions with replacement; EVERY cell (unit x fish, or pseudo-copy) draws its own resamplings (F3; phase 1 shared one resampling matrix per call)",
+  "cut": 0.25,
+  "presence_point": 0.75,
+  "min_regions": 3,
+  "min_expected_obs_at_half": {
+   "NLR_A18": 30,
+   "TRIM16_like": 30,
+   "C_type_lectin": null,
+   "GENERIC": 30
+  },
+  "states": [
+   "presence",
+   "low",
+   "absent",
+   "ambiguous",
+   "insufficient coverage",
+   "not resolvable"
+  ],
+  "wording": "absent = reference words not observed; never 'deletion' unless a design distinguishes it",
+  "repeated_word_rule_F5": "a word that occurs more than once inside a unit belongs to ONE region, the region of its first occurrence (smallest position); used for the region count of KW01, for the copy-level estimate and for the KW02 architectures. The unit's sums do not change.",
+  "bootstrap_seed_p1.3": {
+   "rule": "every copy-level and group-level cell of KW01 draws its 1000 region resamplings from its OWN generator: numpy.random.default_rng([base_seed, h]) with h = the first 8 bytes (big-endian, unsigned) of sha256 of the UTF-8 text 'locus|unit|fish ID|k|variant'. No cell's draws depend on another cell, on the order of the cells or on another unit's region count; they depend on the cell's own key and its own number of regions.",
+   "base_seed": 20261206,
+   "key": [
+    "locus",
+    "unit (copy record name, or equivalence class / composite name)",
+    "fish ID",
+    "k",
+    "variant"
+   ],
+   "variants": [
+    "copy_level",
+    "group_level"
+   ],
+   "draw": "rng.integers(0, n_regions, (1000, n_regions)); interval = 2.5 / 97.5 % of the ratio of sums (NaN draws ignored)",
+   "scope": "KW01 estimates from stored counts (copy level, group level, composite). The KW02 simulation keeps its phase 1.1 generators (not rerun in phase 1.3).",
+   "perturbation_test": "KW01 rerun once with the segment of <copy> perturbed (words of its first 5 regions by position removed); criterion: 0 cells of any other unit change dosage, interval or state against the phase 1.3 run"
+  }
+ },
+ "KW01": {
+  "physical_unit_rule_N1": "PHASE 1.1 (F1): disjoint physical segments. One unit per record. direct parent of a record = the smallest record whose span contains it (same contig; identical spans: the earlier record is the container). Segment multiplicity of a word in a record = its multiplicity in the record minus the sum of its multiplicities in the records nested DIRECTLY in it; a negative value is set to 0 and counted. A nested record is estimated from its own segment; a container record is a composite (remainder segment + nested segments).",
+  "diagnostic_N2": "words whose summed copy incidence exceeds their occurrences in the locus are counted before the segment step; summed segment incidence above / below the locus occurrences is counted after it; reported, not corrected",
+  "pattern": "words with the same multiplicity vector over segments (and the same outside-occurrence flag)",
+  "pattern_eligibility": "n_regions >= min_regions (distinct anchor regions of the pattern's estimate-eligible words) and no occurrence outside the locus",
+  "word_eligibility_for_estimates": {
+   "NLR_A18": "every library word of tiers copy / OG / family (lane L130 rule)",
+   "TRIM16_like": "31 bases inside one 150-bp block; a word confined to ONE segment must be strict (no other Gar occurrence, no Mac occurrence); a word of >= 2 segments needs the block rule only",
+   "C_type_lectin": "same as TRIM16_like; this makes the words inside a nested record (listed by the panel for the record and its container) copy-specific words of the nested segment"
+  },
+  "configurations": [
+   [
+    "all_locus_confined",
+    3
+   ],
+   [
+    "all_locus_confined",
+    1
+   ],
+   [
+    "copy_specific_only",
+    3
+   ],
+   [
+    "copy_specific_only",
+    1
+   ]
+  ],
+  "primary_configuration": [
+   "all_locus_confined",
+   3
+  ],
+  "class_structural": "connected components of the support (|entry| > 1e-8) of the projector onto the null space of the eligible pattern matrix",
+  "class_direct": "a unit (segment) is direct when the words confined to it alone cover >= min_regions regions; a unit that is not direct joins the units of the eligible shared pattern with the smallest support that contains it (ties: more regions, then lexical order of the unit tuple)",
+  "estimate_level": [
+   "COPY_DIRECT",
+   "COPY_BY_DIFFERENCE_ONLY",
+   "GROUP_ONLY",
+   "NO_MARKER",
+   "COMPOSITE_CONTAINER"
+  ],
+  "release_rule": "copy-level numbers are given for COPY_DIRECT only (a nested record that is COPY_DIRECT from its own segment included); COPY_BY_DIFFERENCE_ONLY is listed with its variance inflation and is not released; GROUP_ONLY classes get one group-level estimate; a COMPOSITE_CONTAINER record gets (a) the estimate of its remainder segment, labelled as such, and (b) a composite over the words confined to remainder + nested segments, labelled composite; neither is a copy-level number of an intact gene model",
+  "condition_number": "largest / smallest non-zero singular value of the eligible pattern matrix, unweighted and with rows scaled by sqrt(n_regions)",
+  "incidence_split_rule_p1.2": "for a word that involves a nested record or a container of nested records, the multiplicity per record is taken from the panel incidence table; the shortcut 'locus multiplicity == number of copies -> one occurrence per copy' is used only for words that involve neither",
+  "state_reading_p1.2": "a cell in state low or ambiguous whose region pattern is mixed_regions is written as 'reference words partly not observed (mixed regions)', not as low dosage; per region of a nested segment: median ratio over fish and share of fish below 0.25; a region below 0.25 in >= 90 % of fish is flagged as a reference-side low region",
+  "state_reading_p1.3": {
+   "rule": "every cell that is not in state presence carries a state_reading, never empty; it is derived from the region pattern and the state",
+   "mixed_regions": "reference words partly not observed (mixed regions)",
+   "uniform_reduced": "reference words uniformly reduced (<state>)",
+   "uniform_absence": "reference words not observed (uniform absence; <state>)",
+   "insufficient coverage": "coverage too low for a reading (insufficient coverage)",
+   "not resolvable": "no reading (not resolvable: fewer than 3 regions or no denominator)",
+   "presence": "(empty)",
+   "note": "<state> is low, ambiguous or absent. Example: <copy> in fish ID <fish> = 'reference words uniformly reduced (ambiguous)'. The names describe the region pattern only; none is a deletion call."
+  }
+ },
+ "KW02": {
+  "read_length": 134,
+  "correlation_models": {
+   "CORR_BLOCK": "m_eff from the word offsets of the region (formula in calibration.py); primary",
+   "INDEP_WORDS": "every word an independent control word (at most 64 per region); generic shapes only"
+  },
+  "control_pool": "BUSCO-gene control words (count, expected depth from the GC model fitted without them) and NEG- absent words of the 30 fish, stored full-decode counts of the L09 cohort run v1.0.2, as cached by L128 step 1. PHASE 1.1 (F4): for the sensitivity grid and the dosage calibration the expected depth of the BUSCO-gene control words of each fish is multiplied by that fish's offset = sum of BUSCO-gene word counts / sum of their GC-model depths (re-centred positive controls: a dosage 1 pseudo-copy reads 1.0 on average). NEG- words, denominators and the lane-recipe replicas (B05) and the model check (B06) use the pool as stored (not re-centred).",
+  "architectures": {
+   "real": "copy-specific estimate-eligible words of every copy: NLR_A18 k31 and k51 (40 records), TRIM16_like k31 (45), C_type_lectin k31 (64); word offsets within the 150-bp block; a repeated word sits in its first region only (F5)",
+   "generic": {
+    "n_regions": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     10,
+     20,
+     30
+    ],
+    "words_per_region_k31": 120,
+    "words_per_region_k51": 100,
+    "contiguous": true
+   }
+  },
+  "grid": {
+   "coverage_factor": [
+    1.0,
+    0.5,
+    0.25
+   ],
+   "dosage": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.5,
+    2.0
+   ],
+   "dosage_scenarios": "dosage x coverage_factor, CORR_BLOCK, real and generic architectures",
+   "indep_words_scenarios": {
+    "dosage": [
+     0.0,
+     0.5,
+     1.0
+    ],
+    "coverage_factor": [
+     1.0
+    ],
+    "architectures": "generic k31 only"
+   },
+   "divergence_per_base": [
+    0.005,
+    0.01,
+    0.02,
+    0.05,
+    0.1
+   ],
+   "divergence_target_dosage": [
+    1.0,
+    0.5
+   ],
+   "divergence_coverage": [
+    1.0
+   ],
+   "paralogue_identity": [
+    0.9,
+    0.95,
+    0.98,
+    0.99
+   ],
+   "paralogue_target_dosage": [
+    0.0,
+    1.0
+   ],
+   "paralogue_dosage": 1.0,
+   "paralogue_coverage": [
+    1.0
+   ],
+   "partial_share": [
+    0.25,
+    0.5,
+    0.75
+   ],
+   "partial_target_dosage": [
+    1.0
+   ],
+   "partial_coverage": [
+    1.0
+   ],
+   "draws_per_fish_real": 3,
+   "draws_per_fish_generic": 20,
+   "bootstrap_draws": 1000,
+   "seed": 20270121,
+   "seed_note": "new seed for phase 1.1; phase 1 used 20261221",
+   "decomposition_run": {
+    "what": "the dosage scenarios at coverage 1 (CORR_BLOCK, real architectures) repeated WITHOUT re-centring, per-cell resampling, to separate the effect of F3 from the effect of F4 on interval coverage",
+    "seed": 20270122,
+    "verdict": "none (descriptive)"
+   }
+  },
+  "resampling_unit": "the region (correlated block); the 30 fish are crossed with every architecture; draws are pooled over fish",
+  "region_bins": [
+   "1-2",
+   "3-4",
+   "5-9",
+   "10-19",
+   "20-49",
+   ">=50"
+  ],
+  "metrics": {
+   "detected": "state presence or low",
+   "sensitivity": "P(detected | target dosage > 0)",
+   "false_absence": "P(absent | target dosage > 0)",
+   "false_detection": "P(detected | target dosage = 0)",
+   "specificity": "1 - false_detection",
+   "correct_absence": "P(absent | target dosage = 0)",
+   "ambiguity": "P(ambiguous)",
+   "dosage_bias": "mean(estimate - target copy dosage)",
+   "rmse": "root mean square of the same difference",
+   "interval_coverage": "P(lo <= target copy dosage <= hi) over cells with an interval",
+   "n_architectures": "number of architectures behind a grid row",
+   "cluster_interval_F7": "2.5 / 97.5 % of the pooled rate over ARCHITECTURES resampled with replacement (2000 resamplings, seed 20261231); given for the detected rate (presence or low) and for the interval coverage; fewer than 2 architectures: no interval"
+  },
+  "region_pattern_classifier": {
+   "applies_to": "cells not in state presence, not resolvable, not insufficient coverage",
+   "uniform_absence": "no region >= 0.75 and >= 0.90 of the regions < 0.25",
+   "mixed_regions": "regions < 0.25 and regions >= 0.75, each >= 0.10 of the regions and >= 1",
+   "uniform_reduced": "every other case"
+  },
+  "dosage_calibration_fit": "least-squares line of mean estimate on true dosage over the dosage levels of one (locus, k, architecture kind, region bin, model, coverage) cell",
+  "stated_limits": [
+   "homozygous substitutions only",
+   "no indels",
+   "unreferenced paralogue at dosage 1 only",
+   "k = 51 by the measured per-fish control ratio k51 / k31 (no stored per-word 51-mer control counts)",
+   "denominator noise not re-simulated",
+   "single-copy conserved control words do not carry the polymorphism of a multi-copy family",
+   "m_eff: 1.62 only for a full block of 120 contiguous 31-mers; real architectures have a median m_eff per region of 1.11-1.25 at k31 and 1.41 at k51, so a CORR_BLOCK region is emulated by roughly one control word",
+   "the re-centring assumes that real genic copies do not carry the BUSCO offset; this is checked descriptively (D01), not assumed"
+  ],
+  "resampling_F3": "independent region resamplings per pseudo-copy (cell); no resampling matrix is shared between architectures, scenarios, fish or draws",
+  "calibration_of_record_p1.2": "NONE YET. Re-centring of the positive controls is an assumption, not a finding (D01 cannot separate 'no offset in real copies' from 'offset minus loss to divergence'). B07, B08 and the grid base cells are reported side by side for controls as stored and for re-centred controls; each variant gets its own verdict; no combined verdict is given."
+ },
+ "benchmarks": {
+  "B01_NLR_copy_level_replication": {
+   "label": "ARITHMETIC replication (F6): the lane's own rows and counts are re-aggregated; it tests the dosage arithmetic and the state rule, not the marker selection",
+   "reference": "L130 PERFISH table, level 'copy-specific (library 4)', 40 records x 30 fish",
+   "pass": "max |dosage - lane| <= 0.00006 over resolvable cells; n_words equal for 40 records; n_regions equal, except records that hold words repeated inside the record, where kweave02 may be lower by the regions that hold only repeated words (each such record listed); state concordance >= 0.98"
+  },
+  "B02_TRIM_copy_level_replication": {
+   "label": "partly independent replication: per-word counts are re-aggregated by kweave02",
+   "reference": "L134 PERFISH table, level 'copy (library 4)', 45 copies x 30 fish",
+   "pass": "max |dosage - lane| <= 0.00006 over resolvable cells; n_regions and n_words equal for 45 copies; state concordance >= 0.98"
+  },
+  "B03_CTL_copy_level_replication": {
+   "label": "ARITHMETIC replication (F6): dosage rebuilt from the lane's own per-region sums",
+   "reference": "L128 PERCOPY table, 64 copies x 30 fish",
+   "pass": "over the copies that are not nested segments: max |dosage - lane| <= 1e-9 over cells with a dosage; n_regions equal; state concordance >= 0.98. Nested segments (no lane estimate) are listed, not compared."
+  },
+  "B04b_resolvable_sets": {
+   "reference": "lane rule 'resolvable = >= 3 regions of copy-specific words' (NLR: PERFISH n_regions; TRIM: PERFISH n_regions; CTL: RESOLVABILITY table)",
+   "pass": "per locus, the copies with own_pattern_regions >= 3 equal the lane's resolvable set plus the nested segments that are direct (listed); own_pattern_regions equals the lane's region count for every copy except (i) nested segments and (ii) records with words repeated inside the record, where kweave02 is lower by the regions that hold only repeated words (listed); the copy-level estimate of kweave02 uses the same region count as KW01 for every copy (internal consistency, F5)"
+  },
+  "B05_lane_calibration_replicas": {
+   "reference": "L130 NLR-shaped pooled table; L128 part A pooled table; L134 shapes A and B pooled table",
+   "recipes": "the lane's region definition re-implemented (L130: 46 consecutive BUSCO control words in table order; L128: one BUSCO gene, at most 10 words per gene; L134 A: one BUSCO gene; L134 B: BUSCO genes pooled to the empirical TRIM words-per-region)",
+   "seed": 20270123,
+   "pass": "every state rate within 0.02 (absolute) of the lane value; per-cell resampling (F3)"
+  },
+  "B06_correlation_model_check": {
+   "statistic": "per cell (copy x fish) the coefficient of variation across regions of the region ratio num / den; median over cells",
+   "observed": "lane cells in state presence of copies with 10 to 100 regions, per locus",
+   "emulated": "the same architectures x fish at dosage 1, CORR_BLOCK and INDEP_WORDS, one draw each, seed 20261223",
+   "pass": "|ln(CV_CORR_BLOCK / CV_observed)| < |ln(CV_INDEP_WORDS / CV_observed)| in every locus",
+   "descriptive": "CV_CORR_BLOCK / CV_observed inside [0.67, 1.5]"
+  },
+  "B09_reference_counter_parity": {
+   "pass": "for every fish with a stored bait-read file, the engine count of every word of the L130 word list equals the jellyfish 2.3.1 count on the stored bait reads (100 % of the words); the pure-Python counter agrees on one fish"
+  },
+  "B10_C13_control_word_parity": {
+   "rule": "engine parity rule: recovered >= 0.99 AND |change| < 0.01; only the recovered part is measured here (F8)",
+   "value": "in-pass / stored full-decode sum of the BUSCO-gene control words per fish (L130)",
+   "pass": "every fish reaches the recovered part (>= 0.99); a fish that reaches it is not a C13 pass, because the change part is not measured"
+  },
+  "B04a_CTL_nested_records_16_18": {
+   "reference": "verifier finding F1 (spans from the L128 SCOPES table; verifier value without merging: 64 units, rank 64)",
+   "note": "replaces B04a of phase 1, whose PASS (one class of copies 16-18) was produced by the merge rule and not by shared markers",
+   "pass": "primary configuration, C-type lectin: 64 units; rank 64; <copy> and <copy> are COPY_DIRECT with >= 3 own regions each; <copy> is COMPOSITE_CONTAINER with nested records <copy>+<copy>; no class_direct of size >= 2 among the 64 copies; phase 1.2: with the corrected incidence split (the own regions of <copy> may change)"
+  },
+  "D01_F4_offset_in_real_copies": {
+   "verdict": "none (descriptive)",
+   "statistics": {
+    "windowed (phase 1.1)": "per fish and locus: median over copies with >= 20 regions of the dosage of cells in lane state presence with dosage inside [0.75, 1.25]",
+    "without_upper_cut (phase 1.2)": "the same without the window (lane state presence only; presence already requires dosage >= 0.75)",
+    "pooled": "median over all such cells"
+   },
+   "reading": "D01 cannot separate 'no offset' from 'offset minus loss to divergence', and the window removes the duplicated-copy tail only; neither version supports or refutes re-centring",
+   "single_copy_genic_words_outside_BUSCO": "used only if such a word class exists in the stored tables; otherwise stated as not available"
+  },
+  "B07_interval_coverage__controls_as_stored": {
+   "data": "positive controls as stored (not re-centred), per-cell resampling: KW02_grid_base_cells_without_recentring_p1.1.tsv",
+   "pass": "CORR_BLOCK, dosage 1, coverage 1, bins 10-19, 20-49, >=50, real architectures: interval coverage inside [0.90, 0.99] in every (locus, k, bin) cell; a cell whose value equals a bound to 4 decimals is named as lying on the boundary"
+  },
+  "B08_C14_count_level__controls_as_stored": {
+   "data": "positive controls as stored (not re-centred), per-cell resampling: KW02_grid_base_cells_without_recentring_p1.1.tsv",
+   "rule": "engine POS- rule: every cell alone >= 0.80",
+   "cells": "CORR_BLOCK, dosage 1, coverage 1, real architectures, each (locus, k, bin) with bin >= 3-4",
+   "cell_verdict": "fewer than 5 architectures: NOT DECISIVE (the point estimate and whether it is below 0.80 are stated beside it). 5 or more architectures: PASS when sensitivity >= 0.80 and cluster lower bound >= 0.80; FAIL when cluster upper bound < 0.80; NOT DECISIVE otherwise",
+   "pass": "overall PASS when every cell is PASS; FAIL when at least one cell is FAIL; otherwise NOT DECISIVE. Count-level emulation; C14 stays not RUN for a real fish"
+  },
+  "B07_interval_coverage__recentred": {
+   "data": "positive controls re-centred by the per-fish BUSCO offset, per-cell resampling: MARKER_SENSITIVITY_GRID_p1.1.tsv",
+   "pass": "CORR_BLOCK, dosage 1, coverage 1, bins 10-19, 20-49, >=50, real architectures: interval coverage inside [0.90, 0.99] in every (locus, k, bin) cell; a cell whose value equals a bound to 4 decimals is named as lying on the boundary"
+  },
+  "B08_C14_count_level__recentred": {
+   "data": "positive controls re-centred by the per-fish BUSCO offset, per-cell resampling: MARKER_SENSITIVITY_GRID_p1.1.tsv",
+   "rule": "engine POS- rule: every cell alone >= 0.80",
+   "cells": "CORR_BLOCK, dosage 1, coverage 1, real architectures, each (locus, k, bin) with bin >= 3-4",
+   "cell_verdict": "fewer than 5 architectures: NOT DECISIVE (the point estimate and whether it is below 0.80 are stated beside it). 5 or more architectures: PASS when sensitivity >= 0.80 and cluster lower bound >= 0.80; FAIL when cluster upper bound < 0.80; NOT DECISIVE otherwise",
+   "pass": "overall PASS when every cell is PASS; FAIL when at least one cell is FAIL; otherwise NOT DECISIVE. Count-level emulation; C14 stays not RUN for a real fish"
+  },
+  "P13_state_changes": {
+   "label": "phase 1.3 report (descriptive): cells that change state against p1.2 (dosage identical; only the resampling draws differ) and B01-B03 concordance with the lane tables",
+   "criterion": "none (descriptive); B01-B03 keep their frozen criteria"
+  }
+ },
+ "supersedes": "phase 1.2 (md5 4c226979a948aa7ad0dd7822274314fe), kept; earlier: {'file': 'FROZEN_VALIDATION_DEFINITIONS_KWeave_v0.2_phase1.1.json', 'md5': '828d38454755f079e8f4d2c8932e3160', 'kept': 'yes, unchanged', 'phase1_file_md5': '6a7107db6ad69629f830ac611368ca16'}",
+ "_port_note": "parameters of record copied from the lane file (md5 e58f41d1f0b5b621bc961b25074cd5e5); fish, copy and path names replaced by <fish> / <copy> / <path>"
+}

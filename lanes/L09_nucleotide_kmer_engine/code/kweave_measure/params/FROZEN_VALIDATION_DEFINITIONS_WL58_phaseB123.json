@@ -1,0 +1,348 @@
+{
+ "id": "WL58_phaseB1_B2_B3_validation_definitions",
+ "written": "2026-12-07, before the first B1 / B2 / B3 run; B0.1 definitions (md5 2ec80c0c6eaa42f5de85f5349ca3525b) are carried unchanged",
+ "rule": "Every bench script refuses to run when the md5 of this file differs from the recorded one. Failed configurations and negative findings are reported; nothing is tuned toward expected biology.",
+ "carried_from_WL57_phase_1.3_not_decided_here": {
+  "wl57_frozen_md5": "e58f41d1f0b5b621bc961b25074cd5e5",
+  "copy_level_tables": "work/kw01_copy_level_<locus>_p1.3.tsv (per-cell keyed seed)",
+  "calibration_of_record": "NONE YET. Parameter calibration_variant in {controls_as_stored, recentred}; phase A applies neither to a dosage (dosages are the lane / kweave02 values as stored); the resolution profile carries the sensitivity of BOTH variants side by side.",
+  "correlation_model": "CORR_BLOCK (used by the WL57 grid read here); INDEP_WORDS not used",
+  "N1_nested_records": "segments rule of phase 1.1-1.3: <copy> and <copy> are separate copy units from their own segments; <copy> = composite container (remainder segment), not a copy-level unit. Parameter n1_rule = 'segments'.",
+  "min_regions_for_a_state_call": 3,
+  "min_regions_alternatives_flagged_in_the_profile": [
+   5,
+   10
+  ],
+  "B08_rule": "three-way verdict, fewer than 5 architectures = NOT DECISIVE (phase 1.2); not re-evaluated here",
+  "C13": "L130 word dosages (region-restricted decode) are lower bounds; flag carried on every NLR word channel of lane L130; no correction factor applied"
+ },
+ "seed_base": 20261206,
+ "seed_rule": "numpy default_rng([seed_base, h]), h = first 8 bytes of sha256 of the key string 'analysis|benchmark|object or level|channel|scope|design|sha256(sorted eligible fish ids)[:12]'. The key string is written in the seed_key column of every row.",
+ "fish": {
+  "cohort": "the 30 fish of lanes L128 / L130 / L134 (stored counts); fish ID = SRA sample name; '<fish>' is the deposited sample name of fish <fish> and is kept as the join key, with fish_id_note",
+  "family_and_CC": "L48 FISH_CC.tsv (the WL56 source); karyotypes from KARYOTYPE_VECTORS.tsv (0 = STD/STD, 1 = STD/INV, 2 = INV/INV), cross-checked against the lane tables",
+  "group_scopes": [
+   "cohort",
+   "each CC",
+   "each family"
+  ]
+ },
+ "state_classes": {
+  "cut_low": 0.25,
+  "cut_high": 0.75,
+  "from_state": {
+   "presence": "represented",
+   "low": "reduced",
+   "absent": "not observed",
+   "ambiguous": "undecided",
+   "not resolvable": "not assessable",
+   "insufficient coverage": "not assessable"
+  },
+  "channel_without_state_call": "point value against the cuts: >= 0.75 represented, 0.25-0.75 reduced, < 0.25 'depleted' (mapped depth) or 'not observed' (words)",
+  "decided_states_for_discovery": [
+   "presence",
+   "low",
+   "absent"
+  ]
+ },
+ "combined_status": {
+  "kinds": [
+   "NOT_ASSESSABLE",
+   "SINGLE_BLOCK",
+   "CONCORDANT",
+   "DISAGREEMENT"
+  ],
+  "rule": "one class per dependence block (the block's primary channel); >= 2 decided blocks in one class = CONCORDANT ('not observed' and 'depleted' count as one class); different classes = DISAGREEMENT, named by listing every block with its class; no average across channels is ever written",
+  "dependence_block": "channels that count the same reference positions (other read policy, other k on the same sequence, inclusive library that contains the other) are one block = one piece of evidence",
+  "rule_A1": {
+   "copy_objects": "only channels that measure the single copy count: diagnostic copy words (B1) and junction words of the record (B4). Shared-tier words on the record (B2 OG-shared, B3 family-shared) are CONTEXT channels: aggregates of several copies, listed, never a confirmation of one copy. Mapped CDS depth (B5) is 'same positions, other estimator': listed; the word-versus-depth pattern is classified descriptively in its own column, cause left unresolved (author decision 7).",
+   "group_objects": "a disjoint shared-only subset (OG-shared, tree-group-shared, cluster-shared, family-shared words) is registered as a separate measurement channel with its own block; it is flagged 'not automatically independent' (shares reads, regions, normalisation with the inclusive library, which contains its words) (author decision 6)",
+   "CTL_group_values": "label 'member-copy mean' (not a directly measured group dosage) (author decision 3)",
+   "denominators": "every share names its denominator; shares over cells with >= 2 decided counted blocks are given beside shares over all cells"
+  }
+ },
+ "sufficiency": {
+  "nested_resamples_fish": 500,
+  "family_orders": "all permutations when <= 6 families (720), else 500 random orders",
+  "surface_samples_per_cell": 200,
+  "k_successive_increments": 3,
+  "sustained_rule": "criteria true at >= k successive sample sizes ending at the largest observed size; the first crossing alone never counts",
+  "recovery_common_min": 0.95,
+  "common_min_share": 0.1,
+  "new_state_rate_max_per_fish": 0.25,
+  "new_state_rate_max_per_family": 1.0,
+  "sample_coverage_min": 0.95,
+  "extrapolation_factor": 2.0,
+  "share_of_resamples_min": 0.95,
+  "min_units_for_estimate": 3,
+  "low_dosage_cut": 0.25,
+  "mean_change_rel_tolerance": 0.05,
+  "mean_change_abs_tolerance_low_dosage": 0.0125,
+  "ci_halfwidth_rel_target": 0.1,
+  "ci_halfwidth_abs_target_low_dosage": 0.025,
+  "frequency_change_abs_tolerance": 0.05,
+  "frequency_ci_halfwidth_abs_target": 0.1,
+  "frequency_definition": "share of fish with a state in {low, absent} among fish with a decided state {presence, low, absent}",
+  "dosage_bin_width_for_group_dosage_states": 0.25,
+  "discovery_state_definitions": {
+   "copy_state": "items = (copy, decided state); copies with >= min_regions regions and a kweave02 estimate level COPY_DIRECT or COPY_BY_DIFFERENCE_ONLY (nested segments included, composite container excluded)",
+   "variable_copy": "items = copies seen with a state in {low, absent} in >= 1 sampled fish",
+   "absent_set_configuration": "items = distinct sets of copies in state 'absent' per fish (the empty set is an item)",
+   "full_state_configuration": "items = distinct vectors of decided states over the eligible copies per fish (undecided cells kept as 'u')",
+   "dosage_bin": "items = (object, dosage bin of width 0.25) for group-level objects (OG, OG x locus, HOG, residual group, locus, family, marker class)",
+   "junction_state": "items = (junction unit, decided state), junction units with >= min_regions regions"
+  },
+  "status": [
+   "EMPIRICALLY_STABILIZED",
+   "MODEL_EXTRAPOLATION",
+   "INSUFFICIENT_SAMPLING",
+   "NON_IDENTIFIABLE"
+  ],
+  "model_rule": "model value <= N (observed units) = INSUFFICIENT_SAMPLING ('contradicted by the empirical criteria' when <= the largest informative n; 'inside the observed sample, not empirically supported' when between the largest informative n and N). N < model value <= extrapolation_factor x N = MODEL_EXTRAPOLATION. Beyond extrapolation_factor x N (or no model value) = INSUFFICIENT_SAMPLING (author decision 2).",
+  "designs": {
+   "random": "fish drawn without regard to family",
+   "family_balanced": "g families x m fish, families with >= m fish only",
+   "component_balanced": "g CCs x m fish, CCs with >= m fish only",
+   "karyotype_balanced_within_family": "g families x m fish per karyotype class, families with >= 2 classes of >= m fish only"
+  },
+  "internal_reproducibility_statement": "agreement with the full observed cohort = internal reproducibility, not population recovery",
+  "status_at_all_sizes": "empirical stabilization and model-based values are kept apart at every sample size (author decision 2)",
+  "tail_safeguard": {
+   "rule": "the primary judgement is a DISJOINT split-sample comparison: a subsample A of n units against a subsample B of n other units (never against the full cohort). Informative sizes are n = 2 .. floor(N/2); the largest informative n = floor(N/2) is reported with every result. 'Sustained' = criteria met at >= k successive informative sizes ending at the largest informative n. Sizes above floor(N/2) are never judged (a comparison there is a census or a jackknife).",
+   "split_resamples": 200,
+   "fewer_than_k_informative_sizes": "no empirical judgement is possible (N < 2 * (k + 1)): the status comes from the model branch or is INSUFFICIENT_SAMPLING; N < min_units_for_estimate = NON_IDENTIFIABLE"
+  },
+  "split_criteria_value": {
+   "dosage": "|mean(A) - mean(B)| <= ci_halfwidth_rel_target x |mean(A u B)| (ci_halfwidth_abs_target_low_dosage when |mean(A u B)| < low_dosage_cut) in >= share_of_resamples_min of the splits, AND the change of mean(A) from n-1 to n within the mean-change tolerance (5 % relative; absolute below the low-dosage cut) in >= share_of_resamples_min of the splits",
+   "frequency": "|freq(A) - freq(B)| <= frequency_ci_halfwidth_abs_target in >= share_of_resamples_min of the splits, AND step change <= frequency_change_abs_tolerance in >= share_of_resamples_min",
+   "model_same_criterion": "smallest n with 1.959964 x sd x sqrt(2 / n) <= the same split tolerance (sd and mean of the observed units; frequency: sd = sqrt(p (1 - p))); units assumed independent"
+  },
+  "split_criteria_discovery": {
+   "cross_coverage": "share of the state observations of B that belong to states seen in A (sample coverage of A measured on other fish); mean over splits >= sample_coverage_min",
+   "new_state_rate": "mean number of states of one B unit that were not seen in A; mean over splits <= new_state_rate_max",
+   "recovery_common": "share of the states seen in >= max(2, ceil(common_min_share x n)) units of B that were seen in A; mean over splits >= recovery_common_min (empirical criterion only; it has no model form)",
+   "model_same_rate_and_target": "smallest n with estimated sample coverage(n) >= sample_coverage_min (Chao & Jost 2012 interpolation for n < N; Chao et al. 2014 extrapolation for n >= N) AND expected new states per added unit at n <= new_state_rate_max (rarefaction slope for n < N, Chao2 extrapolation slope for n >= N)"
+  },
+  "range_of_sufficient_sizes": {
+   "bootstrap_replicates": 40,
+   "split_resamples_per_replicate": 100,
+   "rule": "units are resampled with replacement (values, discovery: the draws are the units, so a fish drawn twice may sit in both halves, which leans optimistic; contrasts: family-stratified multiplicities, a fish stays in one half). The minimum sufficient n is recomputed per replicate; reported: share of replicates that reach empirical stabilization, and the 2.5 / 50 / 97.5 percentiles of their minimum n. Seed key recorded."
+  },
+  "no_variation": "a result whose observed units all carry the same value is flagged no_variation_among_observed_units in the result row itself (no join); for contrasts a within-family SD of the target <= 1e-9 in the informative fish = NON_IDENTIFIABLE (no variation)",
+  "chao2": "iNEXT rule: classic form S + ((N-1)/N) Q1^2 / (2 Q2) when Q2 > 0, bias-corrected form S + ((N-1)/N) Q1 (Q1 - 1) / 2 when Q2 = 0; the always-bias-corrected value of phase A is kept in a second column",
+  "near_census_cell": "a design cell with fewer than 1000 distinct samples (5 x surface_samples_per_cell) is flagged near_census and excluded from headline tables",
+  "surface_reference": "ONE common reference for every design: the mean over the 30 fish (same target population weighting, author phase-B instruction applied already here)",
+  "family_level": "families as units: N = 6 gives informative split sizes 2 and 3 only (< k): no empirical family-level stabilization can be shown in this cohort; a family model is phase B (author decision 8)"
+ },
+ "contrasts": {
+  "estimator": "family-centred slope of the object's dosage on the group code (0 / 1, or arrangement dose 0 / 1 / 2); informative families = families in which the code varies",
+  "effect_tolerance_abs": 0.1,
+  "direction_consistency_min": 0.95,
+  "contrast_bootstrap_resamples": 1000,
+  "contrast_nested_resamples": 300,
+  "contrast_min_informative_families": 2,
+  "registry": {
+   "NLR_A18": [
+    {
+     "id": "A18_arrangement_dose",
+     "column": "A18",
+     "kind": "karyotype",
+     "in_lane": "L130 WITHIN_FAMILY_A18_karyotype_contrasts"
+    }
+   ],
+   "TRIM16_like": [
+    {
+     "id": "L134_abundance_group_upper_vs_lower",
+     "column": "abundance_group_upper",
+     "kind": "lane_group",
+     "in_lane": "L134 / L37",
+     "circular_for": "aggregate and copy dosage of the TRIM16-like locus: the group was defined from the family estimate of the same words and reads"
+    },
+    {
+     "id": "A3_arrangement_dose",
+     "column": "A3",
+     "kind": "karyotype",
+     "in_lane": "L37 LG02 genotype table"
+    },
+    {
+     "id": "A4_arrangement_dose",
+     "column": "A4",
+     "kind": "karyotype",
+     "in_lane": "L37 LG02 genotype table"
+    },
+    {
+     "id": "A5_arrangement_dose",
+     "column": "A5",
+     "kind": "karyotype",
+     "in_lane": "L37 LG02 genotype table"
+    }
+   ],
+   "C_type_lectin": [],
+   "miR430": []
+  },
+  "CC_contrasts": "written as NON_IDENTIFIABLE rows: among the 30 fish only CC1 holds two families, so a CC effect cannot be separated from a family effect",
+  "status_rule_A1": "class from the full informative set: 'within tolerance of zero' when the family-stratified bootstrap interval lies within +- effect_tolerance_abs; 'direction consistent' when the bootstrap direction consistency >= direction_consistency_min (NaN replicates excluded from numerator and denominator; share of identifiable replicates reported); otherwise 'direction not determined', which can never be EMPIRICALLY_STABILIZED. EMPIRICALLY_STABILIZED also requires the disjoint split-sample criterion sustained over k successive half sizes ending at floor(n_informative / 2), and no family-drop sensitivity (a non-estimable family drop counts as sensitive).",
+  "split_criterion": "halves A and B = m and m other informative fish (random, not stratified); a split is identifiable when both halves give an estimate; sizes with < split_min_share_identifiable identifiable splits fail. direction class: sign(b_A) = sign(b_B) in >= direction_consistency_min of identifiable splits; zero class: |b_A| <= tolerance and |b_B| <= tolerance in >= direction_consistency_min of identifiable splits",
+  "split_min_share_identifiable": 0.5,
+  "contrast_split_resamples": 300,
+  "zero_variance_sd": 1e-09,
+  "families_as_units": "with 2-5 informative families at most 2 disjoint family-half sizes exist (< k): every family-count result of a contrast is INSUFFICIENT_SAMPLING; family model = phase B",
+  "noise_false_positive_test": "unit test on the NLR A18 design (17 fish; F2 1/1/1, F5 3/2, F6 3/2, F10 2/2), pure Gaussian noise sd 0.1, 0.15, 0.3: share EMPIRICALLY_STABILIZED with class 'direction consistent' must be <= 0.05 and no EMPIRICALLY_STABILIZED row may have class 'direction not determined'"
+ },
+ "cross_information_demo": {
+  "release_state": "NOT FOR RELEASE",
+  "benchmark": "NLR_A18",
+  "target": "L129 mapped CDS relative depth per record x fish (estimator family mapped_depth)",
+  "predictor_blocks_in_order": [
+   "family_shared_words_on_record",
+   "OG_shared_words_on_record",
+   "copy_specific_words",
+   "junction_words"
+  ],
+  "circularity": "the four word tiers are disjoint word sets (tier column of L130) and none enters the depth estimator; all share the reads of one library, which is declared, not removed",
+  "eligible_cells": "record x fish cells with a finite value in the target and in all four predictor blocks, records with >= 3 regions in every block",
+  "evaluation": "leave-one-family-out; values centred per record on the training families; share = 1 - SSE / SST",
+  "order_independent": "Shapley shares over the 16 subsets",
+  "A1_additions": {
+   "within_family_centred_variant": "y and predictors centred per record x family (all fish of the family), then leave-one-family-out fit; SST = sum of squares of the centred held-out target",
+   "quote_rule": "the copy-specific step is quoted only as 'x pp after family-shared and OG-shared tiers, frozen order (Shapley, unique)' with its baseline"
+  }
+ },
+ "supersedes": {
+  "file": "FROZEN_VALIDATION_DEFINITIONS_WL58_phaseA.json",
+  "md5": "c03275482f483eeb9e1e7f38596f135a"
+ },
+ "outputs": {
+  "results": "RESULTS_A1",
+  "work": "work_A1",
+  "measurement_tables": "work_A1/MEASUREMENTS_LONG.tsv and FISH_TABLE.tsv are byte copies of the phase A tables (md5 8b0ec3ab384c0a5543a0a46bfe9281f8, f61b27dafc55c86a207f671f82534bd4)"
+ },
+ "object_graph_A1": {
+  "candidate_member_of_family": "family edges that rest on sequence placement use relation candidate_member_of_family (F9)",
+  "derived_objects": "NLR spatial blocks and OG x block intersections = versioned derived analytical objects (derived_object_version 'NLR_A18_blocks_v1'), distinct from biological loci and evolutionary groups (author decision 5)",
+  "domain_scope": "every copy node with a WL52 Gar domain row gets its domain instances, including suffixed placement records and copies that are not population / panel records (F4)",
+  "isolated": "graph check key 'isolated' (nodes without any edge) replaces 'dangling' (F10)"
+ },
+ "supersedes_B0": "phase A.1 definitions (md5 6da52bd534ba3bd9e2f6f709ffc984cf) are carried unchanged; the B0 block below adds to them",
+ "B0": {
+  "status_three_way": {
+   "statuses": [
+    "STABLE_MEASUREMENT",
+    "NO_DETECTABLE_VARIATION",
+    "NON_IDENTIFIABLE",
+    "MODEL_EXTRAPOLATION",
+    "INSUFFICIENT_SAMPLING"
+   ],
+   "rule": "every target gets exactly one status. The A.1 status EMPIRICALLY_STABILIZED is split: STABLE_MEASUREMENT (contrast with class 'bootstrap direction >= 0.95 (not a test)'; value or discovery result with variation among the units), NO_DETECTABLE_VARIATION (contrast with class 'within tolerance of zero'; state frequency or discovery result whose decided units all carry the same state: variance assessable and zero), NON_IDENTIFIABLE (technical). MODEL_EXTRAPOLATION and INSUFFICIENT_SAMPLING keep their A.1 meaning (not empirically stabilized). The A.1 status stays in the column status_A1.",
+   "technical_non_identifiability": "A.1 causes kept (too few units, too few informative families, single level, no value in every informative fish, zero within-family SD) plus near-constant continuous input (below); it takes precedence over every other status",
+   "coordinator_7_Dec": "five statuses are kept; near_constant >= 0.90 decides for continuous targets only"
+  },
+  "near_constant": {
+   "decision_id": "WL58.A1.NEAR_CONSTANT",
+   "min_modal_share": 0.9,
+   "round_decimals": 3,
+   "rule": "near_constant = the most frequent value, after rounding to 3 decimals (the precision of the measurement tables), is held by >= 0.90 of the units that enter the estimate (contrast: the informative fish; value: the units of the scope with a value). Continuous targets (word dosage, relative depth): near_constant gives NON_IDENTIFIABLE whatever the A.1 status. 0 / 1 indicators of decided states (state frequency): the flag is written but does not decide the status, because the variance of a decided indicator is assessable; a constant indicator that stabilizes is NO_DETECTABLE_VARIATION.",
+   "set_without_tuning": "threshold fixed from the case named in the brief only (<copy> cds_depth_L129: 16 of 17 informative fish at 0.000 = 0.941); no other row was inspected before the freeze"
+  },
+  "class_label": {
+   "direction consistent": "bootstrap direction >= 0.95 (not a test)",
+   "note": "recheck R2: the class alone is not evidence; under pure noise it is assigned to about 14 % of objects. Only the status carries the judgement."
+  },
+  "independence_note": "recheck R3: 'block primary' only where block_primary is True; non-primary channels of a block are labelled 'NOT a block primary: same reference positions as the block primary ...'",
+  "bootstrap_range": {
+   "seed": "A.1 seed keys for the status draws; separate keys '..._boot_B0' for the range",
+   "v2_change": "v1 counted a split whose first n - 1 units carry no weight as a FAILURE of the step criterion. Run 1 showed the defect on constant data: 11 state-frequency results without any variation among the units reached stabilization in 0 of 40 replicates, because at n = 2 a single unit has weight 0 in about 37 % of replicates. A constant input must stabilize in every replicate; v2 treats such splits as not identifiable for the step. Only the bootstrap range is affected; no status depends on it. Run 1 outputs kept in work_B0/run1_step_rule_v1_superseded.",
+   "v3_change": "v2 still let a split whose n-th unit has weight 0 pass the step criterion trivially (the mean does not move when a unit of weight 0 is added). Run 2 showed the effect: for state frequencies with variation the median minimum n fell from 4.8 (A.1) to 2.2, the opposite of the conservative direction expected from the recheck. v3 judges the step only where the n-th unit carries weight. Only the bootstrap range is affected; no status depends on it. Run 2 outputs kept in work_B0/run2_step_rule_v2_superseded.",
+   "rule_v1_to_v3_superseded": "recheck R4: values and discovery: the disjoint partition is drawn on the ORIGINAL units; each of 40 replicates draws multiplicities per original unit (multinomial N, equal probabilities) and applies them as weights after the partition; a split in which a half carries no weight is not identifiable; a size with < 0.5 identifiable splits fails; the step criterion (adding the n-th unit) is judged over the splits in which the first n - 1 units and the n-th unit carry weight (a size with < 0.5 such splits fails); discovery: a unit with weight 0 contributes no state, common states of B = weighted count >= max(2, ceil(0.1 x weight of B)). 100 splits per replicate. The status is NOT decided by the range (it comes from the original-data split, same draws as A.1).",
+   "rule": "recheck R4, rule v4: values and discovery. Each of 40 replicates draws multiplicities per ORIGINAL unit (multinomial N, equal probabilities). The disjoint halves A and B (n units each) are drawn at random among the D original units of positive multiplicity, and the multiplicities are applied as weights; an original unit sits in one half only and every unit of a half carries weight. Sizes n = 2 .. floor(D / 2) are judged with the frozen A.1 criteria (weighted means; discovery: weighted incidences, common states of B = weighted count >= max(2, ceil(0.1 x weight of B))); 'sustained' = k successive sizes ending at floor(D / 2). A replicate with fewer than k sizes is not assessable: it is left out of the share and counted. 100 splits per replicate. The minimum n is in distinct original units per half. The status is NOT decided by the range (it comes from the original-data split, same draws as A.1).",
+   "v4_change": "v3 (step judged only where the n-th unit carries weight) made constant data fail the identifiability gate at small n (unit check: constant indicator, N = 13: 0.80-0.86 instead of 1.0). The cause common to v1-v3 is that units of weight 0 stay inside the halves. v4 removes them from the partition. v3 was not run on the tables."
+  },
+  "nlr_disagreement_of_record": {
+   "value": "111 / 569 = 19.5 %",
+   "definition": "B1 copy words (primary channel copy_k31) versus B4 junction words (primary channel junction_k31) over the copy x fish cells in which both blocks are decided; shared tiers (B2, B3) and mapped depth (B5) are context only",
+   "historical": "33.3 % (314 / 942, four word tiers) and 70.0 % (726 / 1,037, five blocks including depth) are kept only as labelled historical denominators"
+  },
+  "noise_regression_test": {
+   "design": "NLR A18 design, 17 fish (F2 1/1/1, F5 3/2, F6 3/2, F10 2/2)",
+   "sd": [
+    0.1,
+    0.15,
+    0.3
+   ],
+   "objects_per_sd": 500,
+   "limit": 0.05,
+   "rule": "the suite fails when the share of pure-noise objects with status STABLE_MEASUREMENT exceeds 0.05 at any sd, or when the share with any stabilized status (STABLE_MEASUREMENT or NO_DETECTABLE_VARIATION) exceeds 0.05 at any sd"
+  },
+  "outputs": "RESULTS_B0 (tables affected by B0 only); RESULTS_A1 is kept unchanged"
+ },
+ "B01": {
+  "F1_constant_indicator": {
+   "rule": "a result that is EMPIRICALLY_STABILIZED in A.1 and whose decided units all carry the same value of a 0 / 1 state indicator (state frequency; also a discovery result whose units all carry the same states) is NO_DETECTABLE_VARIATION only when the Wilson 95 % interval of k / n (k = 0 or n; n = decided units of the scope) has a half-width <= the frozen frequency target; otherwise INSUFFICIENT_SAMPLING. The Wilson interval, its half-width and the upper bound of the frequency of the state not observed are written on every such row. The split minimum (2 per half) is removed for constant indicators; the row says how many decided units the Wilson target needs.",
+   "target_halfwidth": 0.1,
+   "target_source": "sufficiency.frequency_ci_halfwidth_abs_target of phase A",
+   "z": 1.959964,
+   "units_needed": 16,
+   "not_changed": "contrast rows with class 'within tolerance of zero' (their bound is the bootstrap interval within +- 0.10); constant indicators that were not stabilized in A.1 (scopes with fewer than 8 units) stay INSUFFICIENT_SAMPLING"
+  },
+  "F2_independence_note": {
+   "block_U": "union of B1 and B2: listed, not counted",
+   "remainder_segment_k31": "subset of the composite record words"
+  },
+  "F3_contrast_range_v4": "family-stratified multiplicities per original informative fish (as A.1); the disjoint halves of a replicate are drawn among the D fish of positive multiplicity; half sizes m = 2 .. floor(D / 2); 'sustained' = k successive sizes ending at floor(D / 2); a replicate with fewer than k sizes is not assessable (left out of the share, counted); 40 replicates x 100 splits; the A.1 identifiability gate of a split (both halves give an estimate; >= 0.5 of splits) is kept; the class comes from the full set (A.1); the status does not depend on the range. Seed key 'contrast_range_v4_B01'.",
+  "F4": "near_constant, modal share and target scale are written on the value rows of MINIMUM_FISH_PER_GROUP / MINIMUM_FAMILIES_PER_GROUP; the superseded five-block NLR row has its own wording (it includes mapped depth)",
+  "outputs": "RESULTS_B01 (tables affected by B0.1); RESULTS_B0 kept unchanged"
+ },
+ "B123": {
+  "provisional": "every number is PROVISIONAL (WL57 calibration and counting questions open); not a manuscript finding until verified",
+  "cohorts": {
+   "cohort30": "30 fish, 6 families (F1 7, F3 6, F5 5, F6 5, F10 4, F2 3); benchmarks NLR_A18, TRIM16_like, C_type_lectin (copy objects, channel copy_k31, eligible copies as in A.1: >= 3 regions and estimate level COPY_DIRECT or COPY_BY_DIFFERENCE_ONLY); tables work_A1/MEASUREMENTS_LONG.tsv, FISH_TABLE.tsv",
+   "TRIM56": "56 fish, 16 families (WL51 / WL59): CRAM k-mer dosage of 44 TRIM16-like copies, primary read-policy column Q0|dup+|MQall|GW; states 'supported presence' / 'ambiguous' / 'supported absence'; tables of <path> (TSV; no BAM / CRAM read). Another estimator than the cohort30 L134 words: values of the two cohorts are not pooled."
+  },
+  "B1_family_surfaces": {
+   "target_weighting": {
+    "W_family": "each family weight 1: target = mean over families of the family mean (all fish of the family). A design with the same number of fish per family estimates this target; PRIMARY reference for every design compared.",
+    "W_fish": "each observed fish weight 1: target = cohort mean (the A.1 reference). Reported beside W_family with the same designs; the difference of the two targets is reported per object."
+   },
+   "design": "f families drawn without replacement among the families holding >= m fish; m fish drawn without replacement inside each; estimator = mean of the f family means. m = 1, 2, 3.",
+   "axes": "family representation = f at fixed m; within-family sampling = m at fixed families",
+   "split_family_judgement": "primary judgement (no reference, tail safeguard): two DISJOINT sets of f families (f = 2 .. floor(F_m / 2)), m fish each; value criterion of A.1 with families as units (|A - B| <= 10 % of the pooled value, 0.025 below 0.25, in >= 0.95 of 200 splits; step from f - 1 to f <= 5 % (0.0125) in >= 0.95); sustained = 3 successive f ending at floor(F_m / 2).",
+   "non_identifiable": "a cohort with fewer than 8 families holding >= m fish has fewer than 3 split sizes: family-level sufficiency is NON_IDENTIFIABLE and no value (empirical or model) is written. This is the case of every 30-fish benchmark (6 families). near_constant continuous targets (B0 rule) are NON_IDENTIFIABLE.",
+   "model": "only where the empirical judgement exists and is not sustained: one-way random-effects variance components (method of moments, unbalanced): sigma2_between, sigma2_within; f_needed(m) = ceil(2 (1.959964 / tol)^2 (sigma2_between + sigma2_within / m)), tol at the W_family reference. Tail rule of A.1: value <= F_m -> INSUFFICIENT_SAMPLING; F_m < value <= 2 F_m -> MODEL_EXTRAPOLATION; beyond -> INSUFFICIENT_SAMPLING.",
+   "range": "rule v4 on families: 40 replicates of multiplicities per ORIGINAL family; halves drawn among the families of positive multiplicity; sizes up to floor(D / 2); 100 splits per replicate; fish redrawn inside each family per split",
+   "within_family": "descriptive: families holding >= 2m fish; estimate from m fish per family against m OTHER fish of the same families; share of 200 splits within tolerance; m = 1 (families with >= 2 fish), 2 (>= 4), 3 (>= 6). The family sets shrink with m, so no minimum m is written (NON_IDENTIFIABLE as a sufficiency value).",
+   "reference_surface": "descriptive: f = 1 .. F_m, m = 1, 2, 3, 200 draws per cell; share of draws within tolerance of the W_family reference and of the W_fish reference; cells with f > F_m / 2 or < 1000 distinct samples are flagged near_census (agreement partly by construction) and stay out of headline tables",
+   "splits": 200,
+   "seed_keys": "family_split_B1, family_range_B1, family_surface_B1, within_family_B1"
+  },
+  "B2_configuration_accumulation": {
+   "exact": "(a) full state configuration: the string of the classes of all eligible copies (undecided = u); (b) absent-set configuration: the set of copies in the absent class. Fish as units and families as units (a family holds the configurations of its fish). Judgement: kweave04 discovery_split3 (A.1 criteria, tail safeguard, Chao2 model value, v4 range).",
+   "distance": "d(i, j) = mean over the eligible copies of |dosage_i - dosage_j| (reference-word dosage; not copy number)",
+   "tolerance_calibration": {
+    "tau_region_bootstrap": "PRIMARY. Source: the region-bootstrap interval of every fish x copy measurement (lo, hi of the source tables). sd = (hi - lo) / (2 x 1.959964); 200 pairs of simulated redraws per fish (value + Normal(0, sd), floor 0); tau = 95th percentile over fish and pairs of the distance between the two redraws of the SAME fish. It is within-library sampling noise of the counted regions: a LOWER BOUND of technical noise, because no fish has a second library.",
+    "tau_read_policy": "Second source: distance between the vectors of the same fish under another read policy of the same reads (TRIM56: the 15 other columns against the primary column; NLR: copy_k31_strict; CTL: copy_k31_strict_busco; TRIM cohort30: none available). tau = 95th percentile over fish (and columns). Analysis noise, not library noise.",
+    "sensitivity": "2 x tau_region_bootstrap",
+    "no_replicate": "no technical replicate (second library of one fish) exists in the lanes; this is stated with every tolerance"
+   },
+   "tolerance_based_judgement": "PRIMARY, label-free: disjoint halves A and B of n units; neighbour coverage = share of the fish of B with a fish of A within tau; criterion: mean coverage >= 0.95 over 200 splits, sustained over 3 successive n ending at floor(N / 2); v4 range (40 x 100). Families as units: the fish of the families of B against the fish of the families of A.",
+   "tolerance_based_classes": "secondary, for the model value: connected components of the graph d <= tau on the full cohort (single linkage: order-independent, chaining possible, stated); component incidence goes through discovery_split3 (Chao2 model; value <= N -> INSUFFICIENT_SAMPLING; N < value <= 2N -> MODEL_EXTRAPOLATION; beyond 2N -> INSUFFICIENT_SAMPLING).",
+   "sufficient_size": "reported as a range: empirical minimum n per half, v4 bootstrap percentiles 2.5 / 50 / 97.5 with the share of replicates that reach it, and the model value with its status",
+   "splits": 200
+  },
+  "B3_resolution": {
+   "representation_rules": {
+    "R1_not_absent": "an eligible copy is represented in a fish unless its state is the absent class (cohort30: 'absent'; TRIM56: 'supported absence'); WL59 rule",
+    "R2_presence_only": "an eligible copy is represented in a fish only in the presence class (cohort30: 'presence'; TRIM56: 'supported presence'); undecided and reduced states do not count"
+   },
+   "resolutions": "copy; locus interval / spatial block (cohort30: locus_block or locus_interval of the object graph; TRIM56: 200-kb windows of WL59); evolutionary group (OG; tree group / HOG where the graph has it); domain type; domain architecture; functional motif class (CTL: WND site, tripeptide); molecular sequence class (TRIM: WL59 domain-sequence classes at identity 0.7, 0.8, 0.9, 0.95, 0.99 and exact, coverage >= 0.8, plus whole protein)",
+   "feature_representation": "INFERRED from whole-copy markers: an item above the copy is represented in a fish when at least one member copy is represented. It is not a direct measurement of the domain or motif sequence in the reads.",
+   "invisible": "copies without an assessable annotation contribute to the copy resolution only (WL59: not assessable is not domain-free)",
+   "analyses": {
+    "item_coverage": "incidence = item represented in the unit; discovery_split3 (criteria, status, v4 range); expected share of the cohort's items seen in n fish for n <= floor(N / 2) (reference = items observed in the cohort: internal, not the population)",
+    "pattern_diversity": "incidence = the representation pattern of the unit at the resolution (the vector over items); number of distinct patterns, discovery_split3"
+   },
+   "question": "does molecular-feature coverage stabilize earlier than copy diversity? Compared: minimum n per half and the status, the mean split cross-coverage at n = 1 .. 5 (n = 1: one fish against one other fish), and a PAIRED bootstrap (the same per-fish multiplicities for both resolutions, 200 replicates): difference of the expected share of items missing in n fish (copy minus feature) at n = 1, 2, 3, 5 with percentile interval, and difference of the number of distinct patterns per fish sampled.",
+   "bootstrap_replicates_paired": 200
+  }
+ },
+ "_port_note": "parameters of record copied from the lane file (md5 65d776c3122d84f1c44574a7f3c68cfd); fish, copy and path names replaced by <fish> / <copy> / <path>"
+}
