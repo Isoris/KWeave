@@ -1,0 +1,12 @@
+{
+ "_comment": "Template of multik_paths.json (read from the current folder, else beside multik.py, or given with --paths FILE). Keys = argument names of multik.py; any key may be left out (the command line wins; a missing input falls back to the synthetic fixture only when ALL inputs of the command are missing, otherwise the command stops). Replace every <...> value; the _comment key is ignored.",
+ "fasta": ["<protein or domain FASTA>", "<a second FASTA, optional>"],
+ "pairs": "<pair table for profile / legacy-j4: seq_a, seq_b[, pair_id, seq_type, family]>",
+ "reference_pairs": "<reference pairs for calibrate: pair_id, seq_a, seq_b, label, label_class, family_a, family_b, seq_type, evidence>",
+ "candidates": "<candidate table for rank: query_id, candidate_id, family, seq_type[, is_true]>",
+ "reference": "<folder written by calibrate>",
+ "queries": "<protein FASTA of the six-frame queries>",
+ "dna": "<DNA FASTA of the six-frame windows>",
+ "cases": "<optional six-frame cases: query_id, window_id>",
+ "out": "<output folder>"
+}

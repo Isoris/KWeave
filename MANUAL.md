@@ -1,52 +1,131 @@
 # KWeave manual
 
-For `nkmer` 0.4.0 and `aamultik` on the branch `review-2026-12-08` (8 Dec 2026). Rules: `SPEC.md`. Files and columns:
-`INTERFACE.md`.
+For `nkmer` 0.4.4 (`nkmer.__version__`), `aamultik` 0.1.0 and `otosynteny`, on the branch
+`feat/wl142-cram-gate-2026-12-18` (18 Dec 2026). Rules: `SPEC.md`. Files and columns: `INTERFACE.md`. Changes: `CHANGES.md`.
+Open decisions: `SPEC.md` section 10 (section 15 below lists them).
 
 ## 1. Requirements
 
-Python 3.11 with numpy, pandas, scipy (result states), pytest (tests); matplotlib only for pilot figures. No external
-k-mer counter. CRAM input needs `samtools` (the lane runs it under WSL); FASTQ and BAM need nothing else. Nothing is
-installed: run the scripts from their folder.
+Python 3.11 with numpy, pandas, scipy (result states), pytest (tests); matplotlib only for pilot figures and `oto.py
+figure`. There is no requirements file and nothing is installed: run the scripts from their folder. No external k-mer
+counter. FASTQ / FASTA and BAM need nothing else (pure-Python readers). CRAM needs `samtools` (section 3.2).
 
 ```text
 lanes/L09_nucleotide_kmer_engine/code/     nkmer_cli.py   + package nkmer/
 lanes/L07_multik_protein_matcher/code/     multik.py, oto.py + packages aamultik/, otosynteny/
 ```
 
-Memory: the engine holds the word union and one count array per policy in memory. Before a run on a 16-GB machine,
-check that more than 1.2 GB is free; run one process at a time.
+On a new machine, create the two paths files from their templates first (section 14). Memory: the engine holds the
+word union and one count array per policy in memory. Before a run on a 16-GB machine, check that more than 1.2 GB is
+free; run one process at a time.
 
 ## 2. First run (no data needed)
 
 ```text
 cd lanes/L09_nucleotide_kmer_engine/code
-python -B nkmer_cli.py                self-test on the synthetic fixture: discover -> count -> dosage -> PASS / FAIL
+python -B nkmer_cli.py                self-test (= nkmer_cli.py selftest): discover -> count -> dosage -> PASS / FAIL
 python -B nkmer_cli.py settings       every default and where it comes from
 python -B nkmer_cli.py control-matrix the 19 controls of a production call
+python -B nkmer_cli.py maturity       the label of every step, export and command
 
 cd lanes/L07_multik_protein_matcher/code
-python -B multik.py                   self-test on the synthetic fixture
-python -B oto.py                      self-test on the planted fixture
+python -B multik.py                   self-test on the synthetic fixture (= multik.py selftest)
+python -B oto.py                      self-test on the planted fixture (= oto.py selftest)
 ```
+
+`selftest` takes no option. It builds the synthetic fixture in a temporary folder, counts simulated reads and prints
+`SELF-TEST PASSED` or `SELF-TEST FAILED` with the failing check; it reads no project data.
 
 ## 3. Marker discovery and dosage from reads
 
-Write a target table (`target_definitions/TARGET_TABLE_TEMPLATE.tsv`): one row per copy, intervals 0-based half-open,
-level columns coarse to fine, control targets of class `SINGLE_COPY`, NEG- targets of class `NEGATIVE`.
+### 3.1 Target table, read sets and options
+
+Write a target table (`target_definitions/TARGET_TABLE_TEMPLATE.tsv`): one row per copy, intervals 0-based
+half-open. Fixed columns: `target_id`, `target_type`, `target_class`, `contig`, `start0`, `end`, `strand`, `seq_id`,
+`hypothetical`, `k_role`, `estimator`, `note`, `haplotype`, `context_of`, `no_copy_matching`.
+
+- Levels are ONLY the columns named `level:<name>` (for example `level:family`, `level:subfamily`, `level:locus`,
+  `level:copy`), coarse to fine. Any other extra column is ignored (it is not a level and not an error).
+- `note` is free text, carried into the outputs, never read by the method.
+- `target_type`: what the row is (`copy`, `locus`, `junction`, `control`, `negative`, ...; the template lists them).
+- `target_class`: the class the words are reported under; control targets have class `SINGLE_COPY`, NEG- targets
+  class `NEGATIVE`.
+- `seq_id`: a sequence-only target (no interval); its sequence comes from `--targets-fasta`.
+- `hypothetical`: `yes` for a sequence that is not in the assembly (for example a planned junction); its words are
+  counted but never claimed as a copy of the assembly.
+- `k_role`: the role of the words of this target (core / specific / context), as in the template comments.
+- `context_of`: the target this row is the flank or context of.
+- `no_copy_matching`: `yes` keeps the row out of copy matching (status `EXCLUDED_FROM_COPY_MATCHING`).
 
 ```text
 python -B nkmer_cli.py discover --targets targets.tsv --reference ref.fa --out out/
 python -B nkmer_cli.py dosage   --targets targets.tsv --reference ref.fa --out out/ \
-        --reads FISH1=FISH1_R1.fq.gz,FISH1_R2.fq.gz --reads FISH2=... \
+        --reads FISH1=FISH1_R1.fq.gz,FISH1_R2.fq.gz --bam FISH2=FISH2.bam --cram FISH3=FISH3.cram --cram-reference ref.fa \
         --pedigree fish_table.tsv
 ```
 
 `--reference`, `--exclude-bed`, `--exclude-fasta`, `--cache-dir`, `--k`, `--out` are resolved by the tool (argument,
-then environment, then `nkmer_paths.json`); each resolved value is printed. `--targets` and `--reads` / `--bam` cannot
-be guessed.
+then environment, then `nkmer_paths.json`); each resolved value is printed. `--targets` and the read sets cannot be
+guessed.
 
-What `dosage` writes:
+All `dosage` options (the catalogue options are shared with `discover`):
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--targets-fasta F` | FASTA of the sequence-only targets (`seq_id` rows) | none |
+| `--extra-reference name=path` | another assembly whose word counts are reported beside the panel; never a filter | none |
+| `--exclude-fasta F`, `--exclude-bed B` | words of these repeats / intervals are excluded (repeatable) | paths file |
+| `--near-match-reference` | also count the one-substitution neighbours of each word in the reference (off-target check) | off |
+| `--haplotype name=prefix` | contig prefix of each haplotype of a combined reference (repeatable) | paths file |
+| `--background own\|all\|<names>` | haplotype(s) that must carry a copy of the group for a word to be accepted | `own` |
+| `--reads sample=f[,f]` | FASTA / FASTQ (.gz ok), repeatable | |
+| `--bam sample=file` | BAM, pure-Python reader, repeatable | |
+| `--cram sample=file` | CRAM through a native samtools (section 3.2), repeatable | |
+| `--cram-reference F` | FASTA (+ `.fai`) the CRAMs were aligned to | required with `--cram` |
+| `--samtools P` | samtools executable | `NKMER_SAMTOOLS`, else `samtools` on PATH |
+| `--samtools-threads n` | samtools `-@` | 2 |
+| `--min-base-quality q` | bases under q end a word (minQ) | settings (0) |
+| `--drop-duplicates` | drop reads flagged 0x400 | duplicates kept |
+| `--pair-policy both\|first_only` | count both mates, or the first mate only | `both` |
+| `--no-gc-match` | control depth from all control words, not the GC-matched ones | GC-matched |
+| `--ploidy-factor x` | the depth denominator is multiplied by x (normalised count / (control depth x ploidy factor)) | 1 |
+| `--no-states` | 0.3.0 outputs only: no result states, report or exports | states on |
+| `--pedigree`, `--annotation`, `--depth`, `--junction` | fish table, feature annotation, depth rows, junction rows | none |
+| `--policy`, `--estimator`, `--control-set`, `--gate`, `--gate-rule`, `--assembly-version`, `--run-id`, `--count-store-md5`, `--panel-md5`, `--pedigree-fish-column`, `--[no-]require-bound-gate` | as for `export` (section 6) | |
+
+Secondary (0x100) and supplementary (0x800) records are always dropped (stream filter `-F 0x900`).
+
+### 3.2 CRAM route (one command)
+
+```text
+python -B nkmer_cli.py dosage --targets targets.tsv --reference ref.fa --assembly-version <v> --out out/ \
+        --cram FISH1=FISH1.cram --cram FISH2=FISH2.cram \
+        --cram-reference <FASTA the CRAMs were aligned to, with its .fai> \
+        [--samtools <path to samtools>] [--samtools-threads 2]
+```
+
+What it does, per CRAM: `samtools view -H -T <ref> <file>` gives the header; its `@SQ` names and lengths must equal the
+`.fai` of `--cram-reference` (else `ReferenceMismatchError`: nothing is decoded against another assembly version);
+then `samtools view -@n -F 0x900 -T <ref> <file>` streams every primary record (full decode) into the counter.
+`REF_PATH` and `REF_CACHE` are set to a path that does not exist, so samtools never fetches a reference from the
+network. A non-zero samtools exit stops the run with its stderr. Every check runs before the catalogue is built:
+
+- no `--cram-reference`, or the FASTA or its `.fai` missing: the command stops and names the file;
+- no samtools: the command stops with "samtools ... not found {missing runtime dependency}" and says how to give it.
+
+Label: `[EXPERIMENTAL] step:count_cram_native`. On the development machine samtools is not installed, so the planted
+BAM-against-CRAM identity test (`tests/test_wl142_commands.py`) is SKIPPED with that reason; the pipeline itself
+(header check, filter, Phred+33 SAM text into the same counter) is tested with a stand-in that serves a BAM as SAM
+text: identical counts to the BAM reader. Install samtools (>= 1.10) and rerun that test file to lift the skip.
+
+Region mode (`cram-plan --regions-bed`, records of a BED and the unplaced reads only) keeps its label
+`[METHOD NOT YET CORRECT]` as a read source of a dosage: use full decode.
+
+Earlier route (still available as `cram-plan`, section 8): samtools under WSL, CRAM bytes piped from Windows. That
+route counted the cohort CRAMs (section 16). The native route uses the same samtools call (`view -F 0x900 -T <ref>`,
+full decode, network reference off) without WSL.
+
+### 3.3 What `dosage` writes (columns read from the code)
 
 | Files | Since |
 |---|---|
@@ -54,8 +133,67 @@ What `dosage` writes:
 | `RESULT_STATE_*.tsv`, `CC_REPORT_flagged_fish_x_target.tsv`, `FOLLOWUP_trigger_table.tsv`, `FOLLOWUP_not_followed.tsv`, `RESULT_REPORT_parameters.json` | 0.4.0, default |
 | `export/` (long TSV, matrices, VCF, annotation, covariates, `.fam`, group summary, fixed differences, set files) | 0.4.0, default |
 
-`--no-states` gives the 0.3.0 outputs only. Optional: `--pedigree` (fish table), `--annotation` (feature annotation;
-default: built from the target table), `--depth`, `--junction`.
+Columns (run of the fixture, 18 Dec 2026; `level@name` columns repeat for every level of the target table):
+
+| File | Columns |
+|---|---|
+| `targets.tsv` | the target table as read, with the fixed columns of 3.1 and the `level:` columns |
+| `marker_panel.tsv` / `marker_candidates.tsv` | `panel_version` (panel only), `kmer`, `k`, `gc_count`, `max_homopolymer`, `distinct_dimers`, `softmask_frac`, `target_class`, `k_role`, `n_targets`, `target_occurrences`, `n_targets_all_haplotypes`, `anchor_target`, `anchor_pos0`, `ref_count`, `ref_in_target`, `off_target`, `competitor_occ`, `competitor_occ_outside_background`, `competitor_labels`, `leakage_tolerated`, `excluded_by`, `quality_flags`, then per level `group@L`, `specific@L`, ..., then `status`, `reason` |
+| `marker_occurrences.tsv` | `kmer`, `target_id`, `pos0` |
+| `marker_copy_incidence.tsv` | `kmer`, `target_id`, `haplotype`, `count`, `first_pos0` |
+| `exclusion_impact.tsv` | `target_class`, `n_candidate_kmers`, one `removed_by:<source>` per exclusion source, `removed_by:off_target`, `removed_by:competitor`, `removed_by:quality_flag_rejected`, `n_removed_any`, `n_kept` |
+| `target_resolution.tsv` | `target_id`, `target_type`, `target_class`, `haplotype`, `in_background`, `no_copy_matching`, `length`, `n_valid_windows`, `n_distinct_kmers`, per level `group@L`, `n_specific_carried@L`, `status@L`, `finest_level_resolved` |
+| `resolvability.tsv` | `level`, `group`, `n_members`, `target_types`, `target_classes`, `n_candidate_kmers`, `n_specific`, `n_core`, `n_tracts_specific`, `n_regions_specific`, `n_regions_core`, `max_region_share`, `n_nonoverlap_specific`, `historical_min3`, `n_members_with_specific`, `dosage_basis`, `nearest_competitor`, `n_shared_with_nearest`, `status` |
+| `separation.tsv` | `level`, `group_a`, `group_b`, `n_shared`, `n_only_a`, `n_only_b`, `jaccard`, `note` |
+| `marker_counts.tsv` | `sample`, `kmer`, `status`, `target_class`, `finest_level`, `gc_count`, `count`, `censored`, `depth_denominator`, `n_controls_in_bin`, `gc_fallback`, `normalised` |
+| `control_depth.tsv` | `sample`, `gc_count`, `n_controls`, `median`, `q1`, `q3`, `depth_used`, `n_controls_used`, `fallback` |
+| `sample_copy_estimates.tsv` | `sample`, `level`, `group`, `target_types`, `target_classes`, `estimator`, `estimate`, `scale`, `n_members_reference`, `n_copies_covered`, `n_markers_eligible`, `n_markers_missing`, `n_markers_censored`, `n_markers_used`, `n_regions`, `n_tracts`, `n_nonoverlap_markers`, `region_q1`, `region_q3`, `region_min`, `region_max`, `control_depth_global`, `n_controls`, `control_centre`, `control_zero_rule`, `status`, `qc_flags`, `note` |
+| `mixture_components.tsv` | `component`, `n_copies_merged`, `estimate`, `status`, `residual_rms` and the group keys; empty when no group needs a mixture |
+| `RESULT_STATE_per_fish_x_target.tsv` | `sample`, `target`, `level`, `group`, `policy`, `unit`, `n_units_reference`, `n_words_testable`, `count_sum`, `expected_count_at_reference_dosage`, `expected_count_one_unit`, `dosage_estimate`, `share_words_seen`, `NEG_n_words`, `NEG_share_words_seen`, `NEG_floor_count_p99`, `NEG_floor_dosage_p99`, `dosage_upper_bound_95`, `control_depth`, `n_controls`, `sample_checks_caller`, `sample_checks_caller_pass`, ..., `result_state`, `state_flags`, `result_text` (full list: `INTERFACE.md` 5.1) |
+| `RESULT_STATE_summary_target_x_state.tsv` | `target` and one count column per state |
+| `RESULT_STATE_class_notes_per_target.tsv` | `target`, `n_fish`, `cohort_median_dosage`, `class_low_in_cohort`, `n_<state>` per state, `class_note` |
+| `FOLLOWUP_trigger_table.tsv` | the state row of every fish x target in a trigger state |
+| `FOLLOWUP_not_followed.tsv` | `sample`, `target`, `result_state`, `followed`, `reason` |
+| `export/*` | section 6 and `INTERFACE.md` 5.2 |
+
+### 3.4 Word states and status words
+
+Word `status` in `marker_panel.tsv` / `marker_candidates.tsv` (`nkmer/markers.py`, step 5):
+
+| Word state | Meaning |
+|---|---|
+| `ACCEPT` | specific to one group at some level and clean (no off-target, competitor, exclusion or rejected quality flag) |
+| `SHARED` | clean, but carried by more than one group at every level |
+| `CONTROL_OK` | control word: one control target, one occurrence in the reference, reference count as expected |
+| `CONTROL_REJECTED` | control word that fails one of these (reason `control_ref_count_not_expected`, `control_kmer_repeated_in_controls`) |
+| `OUT_OF_BACKGROUND` | no carrier copy in the background haplotype(s) (`--background`) |
+| `REJECT` | every other screened word; `reason` lists why (`off_target`, `homopolymer`, `low_complexity`, `competitor:<labels>`, exclusion source) |
+| `UNSCREENED` | no reference given: specificity is not claimed |
+
+Group `status` in `resolvability.tsv`: `RESOLVED` (specific words in at least the minimum number of regions),
+`FRAGILE` (at least one specific word, fewer regions), `UNRESOLVED` (no specific word).
+
+`status` in `sample_copy_estimates.tsv` (`nkmer/dosage.py`):
+
+| Status | Meaning | Export state |
+|---|---|---|
+| `ESTIMATED` | dosage of the group from its words | value |
+| `ESTIMATED_SUBSET_OF_COPIES` | dosage of the marked copies only, not of the whole group | `NOT_TESTABLE` |
+| `DETECTED` / `NOT_DETECTED` | `copy_presence` estimator: read support / no read support for the assembled sequence of the copy (never "absent") | value / `NOT_FOUND` |
+| `UNRESOLVED` | the group has no specific word | `NOT_TESTABLE` |
+| `NO_CORE_MARKER`, `NO_MULTICOPY_MARKER`, `NO_ELIGIBLE_MARKER` | the estimator needs a word kind the group does not have | `NOT_TESTABLE` |
+| `NOT_COUNTED` | words exist but none was counted in this read set (missing, not zero) | `NOT_ASSESSED` |
+| `EXCLUDED_FROM_COPY_MATCHING` | `no_copy_matching = yes` | `NOT_TESTABLE` |
+
+`mixture_components.tsv`: `MIXTURE_ESTIMATED` (component solved), `NOT_IDENTIFIABLE` (components cannot be separated
+with these words).
+
+Result states (`RESULT_STATE_*.tsv`, SPEC section 3): `DOSAGE_ESTIMATED`, `LOW_RELATIVE_TO_COHORT`, `LOW_SIGNAL`,
+`NOT_FOUND`, `NOT_FOUND_JUNCTION_SUPPORTED`, `NOT_TESTABLE`. A control depth under 5 makes the low rows
+`NOT_TESTABLE`. `NOT_FOUND` is never "absent".
+
+Missing values: `NA` in an export is missing, with `state` and `missing_reason`; it is never 0. A count of 0 is a
+measurement (`NOT_DETECTED`, `NOT_FOUND`), written as 0 only where the words were counted.
 
 Note on NEG- words: the result state needs NEG- words (targets of class `NEGATIVE`) to set the floor of each fish.
 A panel without them gives `NOT_TESTABLE` with the flag `NEG_FLOOR_NOT_BELOW_LOW_CUT` on every row. Note on small
@@ -91,21 +229,48 @@ The labels of the tables written on 7 Dec 2026 (one `LOW_SIGNAL` label, no class
 
 ## 5. Follow-up of low rows
 
-The follow-up is part of `report.result_report` and runs when its inputs exist. It needs the counting pass:
+`dosage` writes `FOLLOWUP_trigger_table.tsv` and `FOLLOWUP_not_followed.tsv`, but it does NOT count tiling words and
+does not keep read records: every triggered row of a `dosage` run is in `FOLLOWUP_not_followed.tsv` with the reason
+"{missing runtime dependency}". The counting pass is the `followup` command.
+
+### 5.1 `followup` command
+
+```text
+python -B nkmer_cli.py followup --states out/RESULT_STATE_per_fish_x_target.tsv \
+        --target-intervals target_intervals.tsv --reference ref.fa \
+        --bam FISH1=FISH1.bam [--reads FISH2=f.fq.gz] [--cram FISH3=x.cram --cram-reference ref.fa [--samtools P]] \
+        [--control-depth control_depth.tsv] [--pedigree covariates.tsv] [--policy P] \
+        [--pad 300000] [--step 200] [--per-tile 3] [--threads 2] [--no-share-rule] --out followup/
+```
+
+1. `followup_plan` reads the triggered rows of `--states` and `--target-intervals` (`target`, `contig`, `start0`, `end`:
+   one row per assembled copy or interval) and builds the tiling words (one tile every `--step` bp, `--per-tile` words
+   per tile, `--pad` bp of flank each side) and the regions whose records are kept.
+2. One counting pass per fish over its read set counts the tiling words and keeps the placed records that overlap a
+   plan region (secondary / supplementary dropped). Records are `(flag, ref, pos0, mapq, cigar, seq, qual, name)`.
+3. `default_followup` writes the tables through `report.write_report`.
+
+Control depth: the `control_depth` column of `--states`, or `--control-depth` (`sample`, `control_depth`). A fish without
+reads or without control depth is named in `FOLLOWUP_not_followed.tsv` with the reason; nothing is guessed.
+`--no-share-rule` follows a target even when it is in a trigger state in at least half of the fish (the class-level
+note otherwise holds it back).
+
+Outputs: `FOLLOWUP_not_followed.tsv` (read first), `FOLLOWUP_not_covered_intervals.tsv` (`at_target`,
+`interval_state`, tested-tile density, chance columns), `FOLLOWUP_junction_rows.tsv`, the plan files
+`FOLLOWUP_plan_tiling_words.tsv`, `FOLLOWUP_plan_tiles.tsv`, `FOLLOWUP_plan_spans.tsv`, and
+`FOLLOWUP_pass_summary.tsv` (per fish: `sample`, `records_read`, `records_kept`, `placement`, `tiling_words`, `tiling_words_found`, ...).
+Label: `cli:followup` and `step:followup_counting_pass` `[EXPERIMENTAL]`.
+
+### 5.2 In Python
 
 ```python
 from nkmer import followup as FU
-plan = FU.followup_plan(targets_spans, "ref.fa", FU.reference_counter("ref.fa"))    # BEFORE the pass: tiling words + regions to keep
-# counting pass: add plan["words"].kmer_int to the word union; keep the records of plan["regions"] (+ unplaced reads)
+plan = FU.followup_plan(targets_spans, "ref.fa", FU.reference_counter("ref.fa"))    # tiling words + regions to keep
 out = report.result_report(metrics, pedigree=ped, followup=dict(plan=plan, tile_counts={fish: counts}, records={fish: records},
                                                                  control_depth={fish: depth}, reference="ref.fa"))
 ```
 
-`targets_spans`: `target`, `contig`, `start0`, `end` (one row per assembled copy or interval). Records are tuples
-`(flag, ref, pos0, mapq, cigar, seq, qual, name)` as the engine readers give them. Read `FOLLOWUP_not_followed.tsv`
-first: it says for every row in a trigger state whether it was followed, in part, or not, and why. Then
-`FOLLOWUP_not_covered_intervals.tsv` (`at_target`, `interval_state`, tested-tile density, chance columns) and
-`FOLLOWUP_junction_rows.tsv`.
+`nkmer.followup_pass.counting_pass(records, plan, k)` is the pass the command uses.
 
 Limits to keep in mind when reading intervals: no breakpoint is known to the base unless a junction is placed; a tile
 not covered in the comparison fish says nothing; at a flank word mean under 3, intervals under 10 kb are
@@ -118,10 +283,14 @@ criterion by sampling.
 ```text
 python -B nkmer_cli.py export --states out/RESULT_STATE_per_fish_x_target.tsv [--estimates out/sample_copy_estimates.tsv] \
         [--annotation features.tsv] [--pedigree <BroodLink exports/covariates.tsv>] [--reference ref.fa] [--min-fish 3] [--dosage-ranges] \
-        [--gate gate_table.tsv] [--gate-rule withhold_failed|flag|withhold_not_pass] \
+        [--gate gate/gate_C01_C19.tsv] [--gate-rule withhold_failed|flag|withhold_not_pass] \
         [--policy P] [--estimator E] [--control-set C] [--assembly-version v1.0.2] \
-        [--run-id R] [--count-store-md5 M] [--panel-md5 P] [--pedigree-fish-column fish_id] [--out out/export]
+        [--run-id R] [--count-store-md5 M] [--panel-md5 P] [--pedigree-fish-column fish_id] \
+        [--family-membership membership.tsv --membership-registry registry.tsv [--membership-min-share x]] [--out out/export]
 ```
+
+The pedigree (fish table: family, CC, population) comes from BroodLink (`exports/covariates.tsv`); KWeave has no
+pedigree builder and never infers a family.
 
 `states` and `dosage` take the same `--gate`, `--gate-rule`, `--policy`, `--estimator`, `--control-set`,
 `--assembly-version` (default: `assembly_version` of `nkmer_paths.json`, printed with its source).
@@ -134,6 +303,11 @@ python -B nkmer_cli.py export --states out/RESULT_STATE_per_fish_x_target.tsv [-
 - A gate table must carry at least one binding column (`assembly_version`, `panel_*`, `run_id`, `count_store_md5`):
   otherwise the export is refused (`--require-bound-gate`, default ON). `--no-require-bound-gate` applies it as UNBOUND
   (quality `PASS_UNBOUND`, header `# gate: UNBOUND`, maturity lowered).
+- `--family-membership` (a copy -> family table) needs `--membership-registry` (a row with `path`, `md5`,
+  `copy_column`, `family_column`, `id_space`, `membership_basis`, `method_reference`). The table is checked against its
+  registered md5 before use; a changed or unregistered table is refused ("--family-membership refused: ..."). Copy
+  ids are the export copy keys `<haplotype>:<gene id>`. `--membership-min-share` sets the share of a family's copies
+  that must be present for a family row.
 - Fish ids must be printable ASCII without white space and without `;` `,` `=`; they are never rewritten.
 - `--pedigree-fish-column` names the fish column when the pedigree has both `fish_id` and `sample` with different values
   (otherwise refused).
@@ -141,7 +315,6 @@ python -B nkmer_cli.py export --states out/RESULT_STATE_per_fish_x_target.tsv [-
   the manifest and never form a group in `group_summary.tsv`.
 - With a selection (`--policy` ...), a fish x feature cell without that combination is written as `NOT_ASSESSED`
   (`tool_state NO_ROW_FOR_SELECTED_COMBINATION`), never dropped; the count is in the manifest and the header.
-
 - A table with several policies / estimators / control sets per fish x feature (the cohort table) is refused until you
   name one combination (`--policy`, `--estimator`, `--control-set`) or mark one per cell with a column
   `export_default = yes`. Input order never decides (0.4.1).
@@ -163,61 +336,157 @@ python -B nkmer_cli.py export --states out/RESULT_STATE_per_fish_x_target.tsv [-
 | per family / CC / population | `group_summary.tsv`, `fixed_differences.tsv` |
 | copy feature -> panel copy id | `feature_crosswalk.tsv` |
 
+Export columns (fixture run): `dosage_long.tsv` = `fish_id`, `feature_id`, `feature_level`, `native_id`, `value`,
+`value_type`, `unit`, `estimator`, `state`, `missing_reason`, `tool_state`, `quality`, `call_gate`, `upper_bound_95`,
+`estimate_before_state`, `n_copies_covered`, `n_copies_reference`, `note`, `flags`, `control_depth`, `policy`,
+`control_set`, `source_tool`; `feature_annotation.tsv` = `feature_id`, `feature_level`, `native_id`, `contig`,
+`start0`, `end`, `strand`, `haplotype`, `n_contigs`, `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`,
+`gene_family`, `inversion`, `satellite_array`, `unit`, `n_units_reference`, `n_words`, `k`, `estimator`, `value_type`,
+`panel_version`, `assembly_version`, `source_tool`; `covariates.tsv` = `fish_id`, `family`, `cc`, `population`,
+`group_reason`, `broodstock_family`, `network_component`, `n_features`, `n_features_with_value`, `control_depth`,
+`n_<state>` counts, `n_controls`, `sample_checks_caller`, `sample_checks_caller_pass`; `group_summary.tsv`,
+`fixed_differences.tsv`, `feature_sets.tsv`, `feature_crosswalk.tsv`, `vcf_not_exported.tsv`: `INTERFACE.md` 5.2.
+
 Do not: read `VAL` as a genotype dosage between 0 and 2; replace `NA` by 0; treat `fixed_differences.tsv` as a
 population statement (it is "no tested fish of this table contradicts it", with n per group in the row); use a value
 whose `quality` is not `PASS` without saying so.
 
 ArchWeave targets (CR-87-4): the ArchWeave target table has the `nkmer` target schema, so `nkmer_cli.py discover
---targets <ArchWeave targets.tsv>` and `nkmer_cli.py dosage --targets <ArchWeave targets.tsv> --reads|--bam ...` count
-it. Not run yet. There is no estimator for a unit array from its units and junctions (CR-87-7): array cells are
+--targets <ArchWeave targets.tsv>` and `nkmer_cli.py dosage --targets <ArchWeave targets.tsv> --reads|--bam|--cram ...`
+count it. Not run yet. There is no estimator for a unit array from its units and junctions (CR-87-7): array cells are
 NOT_ASSESSED until one is defined.
 
-## 7. Gate controls C11-C19 from stored counts
-
-`nkmer/gate_controls.py` gives the cell values; `gate.ControlLedger` and `gate.gate_table` give the verdict.
-`pilot/wl70_gate_c11_c19.py` is the driver that was used on the stored cohort counts (it holds the lane's paths; copy and
-edit the path block for another run). C11 passes with the two MAPQ columns of k-mer rows (SPEC section 4).
-
-## 8. `aamultik`
+## 7. Gate table C01-C19 from stored tables (`gate` command)
 
 ```text
-python -B multik.py profile   --fasta proteins.faa --pairs pairs.tsv --out out/
-python -B multik.py calibrate --fasta proteins.faa --reference-pairs reference_pairs.tsv --out ref/
-python -B multik.py rank      --fasta proteins.faa --candidates candidates.tsv --reference ref/ --out out/
-python -B multik.py sixframe  --queries queries.faa --dna windows.fa --out out/
-python -B multik.py settings
+python -B nkmer_cli.py gate --sample FISH1 --ledger <stored gate.tsv of the counting run> --carry C01-C10 \
+        --mapq-rows mapq.tsv --kmer-rows kmer.tsv --depth-rows depth.tsv \
+        --c12-pair ratio_of_sums:<depth estimator>:MAPQ0_included \
+        --parity parity.tsv [--parity-read-source full] --spike-controls spike.tsv [--spike-seed 0] \
+        --panel-dir <panel> --level family --unit-level copy --holdout-fraction 0.1 [--holdout-reps n] [--holdout-seed s] \
+        --lineage-level lineage --filter-record C18.tsv [--word-classes classes.tsv] \
+        --not-tested C19=<reason> [--allow-not-tested C19=<author decision>] \
+        --panel-reference-sha256 <sha> --approved-reference-sha256 <sha> --assembly-version <v> --run-id <R> \
+        [--count-store-md5 M] [--panel-md5 P] [--panel-version V] [--policy P] [--target T] --out gate/
 ```
 
-A run whose inputs come from the fixture is marked `input_kind = fixture` in its manifest.
+Which controls the command computes:
 
-## 9. Tests
+| Controls | Where the row comes from |
+|---|---|
+| C01-C10 | carried from the stored ledger of the counting run (`--ledger` + `--carry`); a carried row is checked: status `RUN` / `NOT_TESTED`, a `RUN` row has `where` and a result `PASS` / `FAIL` / `REPORTED`; a rule control cannot be `REPORTED`; fixture evidence is refused for a real fish |
+| C11-C18 | COMPUTED by this command from the stored tables (`nkmer/gate_controls.py`): C11 MAPQ side by side, C12 k-mer vs depth pairs, C13 parity cells, C14 POS- composite spikes, C15 leave-copy-out, C16 leave-group-out, C17 leave-lineage-out, C18 filter record |
+| C19 | never computed (long-read pass not run): `--not-tested C19=<reason>` or carried |
+
+A control with no input is `MISSING`; a control given twice (carried and computed, or declared twice) stops the command.
+Each row has `run_state` (`RUN` / `NOT_RUN`), `control_source`, `computed_by_this_command`. A `NOT_RUN` row is never
+`PASS` (asserted). Gate states: `PASS`, `PASS_REPORTED`, `FAIL_RULE`, `FAIL_MISSING`, `FAIL_NOT_TESTED`,
+`ALLOWED_NOT_TESTED` (only through `--allow-not-tested`, which forgives `NOT_TESTED`, never a failed rule).
+
+Outputs in `--out`: `gate_C01_C19.tsv` (columns: `INTERFACE.md` 5.3) and the side tables
+`C11_MAPQ_side_by_side.tsv`, `C12_kmer_vs_depth_pairs.tsv`, `C12_kmer_and_depth_one_table.tsv`,
+`C13_parity_cells.tsv`, `C14_POS_composite_spikes.tsv`, `C15_leave_copy_out.tsv`, `C16_leave_group_out.tsv`,
+`C17_leave_lineage_out.tsv`. The gate table carries the binding columns, so `export --gate gate/gate_C01_C19.tsv` with
+the same `--assembly-version` / `--run-id` binds it. `--planted` marks a fixture run (refused as evidence for a real
+fish). Label `cli:gate` `[TESTED]` (planted tests). C12 (depth rows), C14 at MAPQ >= 20 and the pass rule of C15-C17 are open decisions
+(section 15): the command applies the rule text the code holds now (C15-C17 reported, no pass rule).
+
+`pilot/wl70_gate_c11_c19.py` is the earlier driver used on the stored cohort counts (lane paths; history).
+
+## 8. Other `nkmer` commands
+
+| Command | Example | Output |
+|---|---|---|
+| `profile` | `nkmer_cli.py profile --fasta seqs.fa [--ks 11,15,21,25,31] [--out profile.tsv]` | one row per sequence pair x k: `a`, `b`, `k`, `len_a`, `len_b`, `windows_a`, `windows_b`, `n_distinct_a`, `n_distinct_b`, `n_shared`, `jaccard_set`, `jaccard_multiset`, `containment_a_in_b`, `containment_b_in_a` |
+| `spectrum` | `nkmer_cli.py spectrum --fasta small.fa [--k 31] [--buckets 16] [--max-mb 50] [--out spectrum.tsv]` | `label`, `multiplicity`, `n_distinct_kmers`, `n_occurrences`; a FASTA over `--max-mb` Mb is refused (whole-genome spectra are not this command's job) |
+| `rebuild` | `nkmer_cli.py rebuild --targets t.tsv [--targets-fasta seqs.fa] --reference new.fa [--old-reference old.fa --old-panel old_out/] [--mask-bed m.bed] [--haplotype n=p] [--k 31] [--cache-dir C] --out new_out/` | the catalogue tables of `discover` on the new reference + `run_manifest.json`; with `--old-panel` the word-state comparison (printed and written). Interval targets need identical `.fai` names and lengths (else `PanelReferenceError`: lift the targets first) |
+| `throughput` | `nkmer_cli.py throughput [--mb 0.5] [--k 31] [--markers 20000]` | printed speeds (MB/s, 1 thread and all threads) and an arithmetic projection; thread count must not change the result (asserted) |
+| `cram-plan` | `nkmer_cli.py cram-plan --file x.cram --reference ref.fa [--sample S] [--regions-bed r.bed [--pad n] [--unmapped]] [--drop-flags 0x900] [--require-flags F] [--samtools-threads 6]` | prints, as JSON, the WSL samtools command, the read source, the stream filter, `source_id` and whether an index is needed; runs nothing |
+| `crosshap` | `nkmer_cli.py crosshap --inputs <folder> [--reference ref.fa] [--k 17,21,31] [--bases cds,gene_span] [--contigs a,b] [--plan] --out out/` | cross-haplotype copy words (SPEC section 13). `--inputs` holds `copies.tsv`, `cds_segments.tsv`, `clusters.tsv`, `catalogue_pairs.tsv`, `cluster_labels.tsv`, `anchor_pairs.tsv`, `INPUTS_md5.tsv`, built by `pilot/crosshap_inputs_2026-12-17.py` (lane input builder; its paths are lane paths). `--plan` computes nothing; `--derive-from` reuses a finished run's counts |
+| `selftest` | `nkmer_cli.py selftest` | PASS / FAIL on the fixture |
+| `settings` | `nkmer_cli.py settings` | every setting, its value and whether it is an existing value or a proposal |
+| `control-matrix` | `nkmer_cli.py control-matrix` | the 19 controls with their rule text |
+| `maturity` | `nkmer_cli.py maturity [--out docs/MATURITY.tsv] [--markdown]` | the label table |
+
+## 9. `aamultik` (`multik.py`) and `otosynteny` (`oto.py`)
 
 ```text
-python -B tests/run_package_tests.py L09s     nkmer 0.4.0 files, one pytest process per file (each under 5 min)
-python -B tests/run_package_tests.py L07      aamultik
-cd lanes/L09_nucleotide_kmer_engine/code && python -B -m pytest tests/test_export.py -q -p no:cacheprovider
+python -B multik.py [selftest]                                    self-test on the synthetic fixture
+python -B multik.py profile   --fasta proteins.faa --pairs pairs.tsv --out out/
+python -B multik.py legacy-j4 --fasta proteins.faa --pairs pairs.tsv --out out/
+python -B multik.py calibrate --fasta proteins.faa --reference-pairs reference_pairs.tsv --out ref/
+python -B multik.py rank      --fasta proteins.faa --candidates candidates.tsv --reference ref/ --out out/
+python -B multik.py sixframe  --queries queries.faa --dna windows.fa [--cases cases.tsv] --out out/
+python -B multik.py fixture --write [--update-expected]          regenerate the fixture files (deterministic)
+python -B multik.py settings [--set key=value]
+```
+
+| Command | Output columns (fixture run) |
+|---|---|
+| `profile` | `pair_profiles.tsv`: `pair_id`, `seq_a`, `seq_b`, `family`, `seq_type`, `k`, `len_a`, `len_b`, `length_ratio`, `windows_*`, `valid_*`, `skipped_*`, `distinct_*`, `shared_distinct`, `sum_min`, `sum_max`, `jaccard_set`, `jaccard_multiset`, `containment_a_in_b`, `containment_b_in_a`, `containment_set_a_in_b`, `containment_set_b_in_a`, `k_status`, `lowcomp_a`, `lowcomp_b`, `flags`; `pair_summary.tsv`: one row per pair, the measures as `<measure>_k<k>` columns |
+| `legacy-j4` | `legacy_j4.tsv`: the pair columns + `legacy_j4_distinct_set`, `mode` (distinct-set 4-mer Jaccard of the earlier scripts) |
+| `calibrate` | `family_splits.tsv` (`family`, `split`), `reference_pairs.tsv` (+ `split`, `stratum`, `flags`), `pair_profiles_reference.tsv`, `reference_vectors.tsv` (one row per pair, one column per measure x k), `reference_profiles.tsv` (`stratum`, `backoff_level`, `label_class`, `measure`, `k`, `n_pairs`, `n_assessed`, `p05`, `p25`, `median`, `p75`, `p95`, `usable`, `reference_version`) |
+| `rank` | `candidate_rankings.tsv` (`method`, `query_id`, `candidate_id`, `rank`, `score`, `margin_to_next`, `ambiguity`, ..., `is_true`, `flags`), `benchmark_comparison.tsv` (`method`, `task`, `metric`, `value`, `ci_low`, `ci_high`, `n`, `split`, `note`), `changed_matches.tsv`, `pair_profiles_candidates.tsv`; prints the benchmark decision |
+| `sixframe` | `sixframe_candidates.tsv`: `case_id`, `query_id`, `window_id`, `row_type`, `seg_id`, `strand`, `frame`, `start0`, `end0`, `query_len`, `seg_len_aa`, `flags`, then `containment_query_in_target_k<k>`, `containment_target_in_query_k<k>`, `jaccard_multiset_k<k>`, `jaccard_set_k<k>` |
+
+Measures: `jaccard_set` = shared distinct k-mers / union of distinct k-mers; `jaccard_multiset` = sum of minimum
+counts / sum of maximum counts; `containment_a_in_b` = share of A's k-mer occurrences found in B (multiset);
+`containment_set_a_in_b` = the same on distinct k-mers; `containment_min` / `containment_max` = the smaller / larger
+of the two directions; J4 (`legacy_j4_distinct_set`) = `jaccard_set` at k = 4. The full definitions and the low-complexity rule are in
+`aamultik/profiles.py`; the thresholds are proposals (`aamultik/settings.py`). In `candidate_rankings.tsv`
+(`aamultik/calibrate.py rank_candidates`): `rank` 1 = best (0 = not scored); `margin_to_next` = score minus the next
+candidate's score; `ambiguity` (one value per query) = `NOT_SCORED`, `SINGLE_CANDIDATE`, `AMBIGUOUS_TIE` (top two
+equal), `AMBIGUOUS_MARGIN` (top-1 minus top-2 under the settings margin, a proposal) or `separated`. A score alone does not establish
+orthology. A run whose inputs come from the fixture is marked `input_kind = fixture` in its manifest.
+
+```text
+python -B oto.py [selftest]                       self-test on the planted fixture
+python -B oto.py real   [--out DIR] [--paths FILE.json]   the one-to-one orthologue pairs, existing tables only
+python -B oto.py post   [--out DIR]               exact J4 check + block direction from the tables in DIR
+python -B oto.py figure [--out DIR]               supplementary figure + source data from the tables in DIR
+python -B oto.py settings
+```
+
+`oto.py real` resolves every input from the `PATHS` block of `otosynteny/real.py` (keys `pairs`, `id_map`,
+`proteome_gar`, `proteome_mac`, `gff_gar`, `gff_mac`, `orthogroups`, `gaps_gar`, `gaps_mac`, `excluded_bed`,
+`rbh_gar_vs_mac`, `rbh_mac_vs_gar`, `genespace_synhits`, ...); those defaults are the development machine's paths. On
+another machine give a JSON file with the same keys through `--paths` (any key replaces the default). Microsynteny
+supports an orthologue assignment; it does not prove it.
+
+## 10. Tests
+
+```text
+python -B tests/run_package_tests.py L09s     nkmer, all 26 test files, one pytest process per file (each under 5 min)
+python -B tests/run_package_tests.py L07      aamultik + otosynteny
+cd lanes/L09_nucleotide_kmer_engine/code && python -B -m pytest tests/test_wl142_commands.py -q -p no:cacheprovider
 ```
 
 The runner skips a command when free memory is under 1.2 GB (`--min-free-mb`). Results: `docs/TEST_RESULTS_<date>.tsv`.
+The current count is the newest `docs/TEST_RESULTS_<date>.tsv` (18 Dec 2026 for 0.4.4); counts in older files or in
+`CHANGES.md` cover other file sets on other dates and are history. One test skips by design when samtools is absent
+(section 3.2).
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | What you see | Cause | What to do |
 |---|---|---|
 | every row `NOT_TESTABLE`, flag `NEG_FLOOR_NOT_BELOW_LOW_CUT` | no NEG- words in the panel | add targets of class `NEGATIVE` |
 | `FEWER_THAN_100_TESTABLE_WORDS` | small group | report at a coarser level, or pass `Params(min_words=...)` and state it |
-| `FOLLOWUP_not_followed.tsv`: "{missing runtime dependency}" | the report was given no tiling counts / records | run the pass with `followup_plan` (section 5) |
-| "class-level note, no default follow-up" | the target is in a trigger state in at least half of the fish | read `RESULT_STATE_class_notes_per_target.tsv`; `max_flagged_share=None` forces the follow-up |
+| `FOLLOWUP_not_followed.tsv`: "{missing runtime dependency}" | `dosage` does not run the counting pass | run `nkmer_cli.py followup` (section 5.1) |
+| "class-level note, no default follow-up" | the target is in a trigger state in at least half of the fish | read `RESULT_STATE_class_notes_per_target.tsv`; `followup --no-share-rule` forces the follow-up |
 | `vcf_not_exported.tsv` lists a feature | no coordinates, or members on several contigs | give `--annotation` with an interval; the feature is in the long table |
-| `PanelReferenceError` / `ReferenceMismatchError` | panel and reference sha256 differ | rebuild the panel on that reference (`nkmer_cli.py rebuild`) |
+| `PanelReferenceError` / `ReferenceMismatchError` | panel and reference sha256 differ, or the CRAM header is not the `.fai` of `--cram-reference` | rebuild the panel on that reference (`rebuild`); decode a CRAM with the FASTA it was aligned to |
+| "samtools ... not found {missing runtime dependency}" | no samtools | install samtools, or give `--samtools` / `NKMER_SAMTOOLS` |
+| `KeyError: <target>: seq_id ... is not in None` | sequence-only targets without their FASTA | add `--targets-fasta` |
 | `ValueError: ... rows in a missing state carry a value` | an edited table breaks the export rule | restore `NA` for the missing states |
+| gate: "given twice" | a control both carried and computed, or declared twice | give each control one source |
 
-## 11. Citing
+## 12. Citing
 
-`CITATION.cff` (published snapshot 0.1.1-pre, DOI 10.5281/zenodo.24764871). The branch `review-2026-12-08` is not
-released.
+`CITATION.cff` (published snapshot 0.1.1-pre, DOI 10.5281/zenodo.24764871). The branch is not released; `nkmer`
+0.4.4 is the code version of this branch.
 
-## 12. Maturity labels
+## 13. Maturity labels
 
 ```text
 python -B nkmer_cli.py maturity [--out table.tsv] [--markdown]
@@ -228,5 +497,53 @@ Every step, export and command has one label: `[TESTED]`, `[EXPERIMENTAL]` or `[
 `EXPORT_MANIFEST.json` and `RESULT_REPORT_parameters.json` before using a file: the long table, the matrices, the
 annotation and the covariates are `[TESTED]`; the VCF and the set files are `[EXPERIMENTAL]` (not yet read by an
 independent parser); the interval rule, the chance check and the depth guard of the follow-up are `[EXPERIMENTAL]`
-(chosen constants; the chance check gives no information at cohort depth). One step is `[METHOD NOT YET CORRECT]`:
-region-first extraction as the read source of a dosage (`cram-plan --regions-bed` warns); use full decode for dosage.
+(chosen constants; the chance check gives no information at cohort depth); the native CRAM route and the `followup`
+counting pass are `[EXPERIMENTAL]`. One step is `[METHOD NOT YET CORRECT]`: region-first extraction as the read source
+of a dosage (`cram-plan --regions-bed` warns); use full decode for dosage.
+
+## 14. Paths files on a new machine
+
+```text
+cd lanes/L09_nucleotide_kmer_engine/code
+copy nkmer_paths.template.json nkmer_paths.json          (cp on Linux / macOS)
+cd lanes/L07_multik_protein_matcher/code
+copy multik_paths.template.json multik_paths.json
+```
+
+Replace every `<...>` value and delete the keys you do not use. `nkmer_paths.json` keys: `reference` (FASTA with
+`.fai`), `reference_sha256` (from the release's `SHA256SUMS`), `assembly`, `assembly_version`, `frame`, `haplotypes`
+(name -> contig prefix; remove for a single-haplotype reference), `background`, `exclude_bed`, `exclude_fasta`,
+`cache_dir`. Every key is optional: a command-line argument or `NKMER_REFERENCE`, `NKMER_CACHE`,
+`NKMER_ASSEMBLY_VERSION` wins. `multik_paths.json` keys = the argument names of `multik.py` (`fasta`, `pairs`,
+`reference_pairs`, `candidates`, `reference`, `queries`, `dna`, `cases`, `out`). `nkmer_cli.py settings` and
+`multik.py settings` print each resolved value and its source. The `pilot/` scripts hold the lane's own paths; they are
+history and are not read by the commands.
+
+## 15. Open decisions (not decided here)
+
+The question, the present behaviour and what a user can do meanwhile are written out in `SPEC.md` section 10.
+
+| Item | What the code does now |
+|---|---|
+| WL70-Q5: C12 needs a depth estimate where no depth row exists | C12 `FAIL_NOT_TESTED` without depth rows; give your own `--depth-rows` or declare C12 not tested; never fill a depth value |
+| WL70-Q7: pass rule for C15-C17 (leave-copy / group / lineage out) | reported controls (`PASS_REPORTED`), no pass rule; `PASS_REPORTED` is not a passed test |
+| WL70-Q8: are MAPQ >= 20 policies reportable (C14) | C14 `FAIL_NOT_TESTED` at MAPQ >= 20; those estimates are `[EXPERIMENTAL]` |
+| VCF ALT `<KDOS>` vs `<FEATURE>` | `<KDOS>` is written; the value is in FORMAT `VAL` either way |
+
+## 16. Worked examples from earlier real runs
+
+- Cohort CRAM k-mer copy number (lane WL51, 5-8 Dec 2026): the `nkmer` engine (cohort panel configuration of 1 Dec,
+  frozen union of 1,541,182 31-mers) counted whole CRAMs of tier-1 hatchery fish through the WSL route:
+  `samtools view -@6 -F 0x900 -T <assembly LG FASTA> -` with `REF_PATH=/nonexistent REF_CACHE=/nonexistent`, full
+  decode, header `@SQ` checked against the `.fai` before decoding. 30 new fish were counted and estimated by 8 Dec
+  (COMPUTED; 67-187 M records per fish), beside the 30 fish of the 1 Dec cohort run. Controls: single-copy control
+  words by GC class (two control sets), NEG- control splits (EXPECTED 1; 0 cells outside 0.8-1.2 in the first report),
+  NEG- absent words (share seen 0.0). Gate: FAIL for every fish, `FAIL_NOT_TESTED` on C11-C19 only (the controls the
+  `gate` command now computes from stored tables). The POS- regression recount of a cohort fish was not run. The native
+  route of section 3.2 issues the same samtools call without WSL; equivalence on a real CRAM is not yet tested
+  {execution version}.
+- 5S rDNA k-mer pilot (lane WL01, 28 Nov - 9 Dec 2026): 5S gene / junction / spacer and 45S word panels were built on
+  the assembly (panel root of 1,005,105 words with the shared control and NEG- words). The read pass of the 60-fish
+  set was PREPARED, NOT RUN as of 9 Dec (it waited for the cohort counting run and the author's go); the in-repository
+  `pilot/pilot_5S_miR430.py reads` likewise prints its plan and counts nothing. So the 5S runs give the panel route, not
+  a counted read set.

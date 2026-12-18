@@ -1,6 +1,7 @@
 # KWeave interface (for the integration lane WL90)
 
-State: branch `review-2026-12-08`, `nkmer` 0.4.0, `aamultik` (no version string). Written 8 Dec 2026.
+State: branch `feat/wl142-cram-gate-2026-12-18`, `nkmer` 0.4.4 (`nkmer.__version__`), `aamultik` (no version
+string). Written 8 Dec 2026, brought to 0.4.4 on 18 Dec 2026 (the "0.4.x" notes below say in which version a rule came).
 This file is the contract of what KWeave reads and writes: files, columns, identifiers, coordinates and their base.
 User guide: `MANUAL.md`. Rules and definitions: `SPEC.md`.
 
@@ -61,9 +62,9 @@ refused when its reference sha256 differs from the approved one.
 
 | Input | Format | Required columns / content |
 |---|---|---|
-| target table | TSV (`target_definitions/TARGET_TABLE_TEMPLATE.tsv`) | `target_id`, `target_type` (`repeat_unit`, `gene`, `sd_block`, `junction`, `control`, `negative`, `context`, ...), `target_class` (`SINGLE_COPY` = control, `NEGATIVE` = NEG- words), then `contig`, `start0`, `end` or `seq_id`; optional `strand`, `haplotype`, `estimator`, `k_role`, `hypothetical`, `context_of`, `no_copy_matching`; every other column is a **level** |
+| target table | TSV (`target_definitions/TARGET_TABLE_TEMPLATE.tsv`) | `target_id`, `target_type` (`repeat_unit`, `gene`, `sd_block`, `junction`, `control`, `negative`, `context`, ...: open list, the value is carried, see `MANUAL.md` section 13), `target_class` (`SINGLE_COPY` = control, `NEGATIVE` = NEG- words), then `contig`, `start0`, `end` or `seq_id`; optional `strand`, `haplotype`, `estimator`, `k_role`, `hypothetical`, `context_of`, `no_copy_matching`, `note` (free text, carried into `targets.tsv`, never read as a level); the **levels are exactly the columns named `level:<name>`** (coarse to fine, in column order; an empty cell = the target has no group at that level). Any other column is ignored (`targets.TargetSet.from_tsv`): a level column without the `level:` prefix is not a level |
 | reference | FASTA + `.fai` | contig names as in the read alignments |
-| read sets | FASTQ / FASTA (`.gz`), BAM (own reader), CRAM / BAM through `samtools view` (`CramSource`) | `ReadPolicy`: minimum base quality, drop flags (default 0x900), duplicates kept, pair policy |
+| read sets | FASTQ / FASTA (`.gz`) (`--reads`), BAM (own reader, `--bam`), CRAM decoded by a native `samtools view` (`--cram` + `--cram-reference`, `CramSource(launcher="native")`, full decode only, [EXPERIMENTAL] `step:count_cram_native`); CRAM / BAM through `samtools` under WSL (`CramSource(allow_wsl=True)`, Python only) | `ReadPolicy`: minimum base quality, drop flags (default 0x900), duplicates kept, pair policy |
 | stored counts | `.npy` arrays aligned to the word union + count cache manifests | reused; a word is counted once per source and policy |
 | frozen panel words | DataFrame / TSV: `kmer_int` or `kmer`, `word_class`, `multiplicity`, optional `pos0`, `gc_count` | `panel.panel_dosage`, `result_state.target_metrics` |
 | control sets | `{name: (gc_count array, count array)}` | single-copy control words of the same fish |
@@ -73,7 +74,8 @@ refused when its reference sha256 differs from the approved one.
 | pedigree / fish table (optional) | the BroodLink `exports/covariates.tsv`, read by name: `fish_id`, `family`, `cc`, `population` (0.4.0 input names still accepted: `sample`, `fish ID`, `fish`, `sample_id`; `broodstock_family`, `family_id`; `network_component`, `CC`, `component`, `pedigree_component`; `broodstock_population`, `pop`); optional `father_id`, `mother_id`, `sex`. A fish listed twice with different attributes is refused | looked up, never inferred; path + md5 in the export provenance |
 | feature annotation (optional) | TSV: `feature_id` or `feature_level` + `native_id`; `contig`, `start0`, `end`; optional `strand`, `haplotype`, `gene_id` (with `haplotype`: copy key), `parent_feature_id`, `gene`, `domain`, `cluster`, `hog`, `gene_family` (0.4.0 name `family` accepted), `inversion`, `satellite_array` | default: built from the target table |
 | control gate (optional) | TSV / DataFrame of `gate.gate_table` rows: `target`, `call_gate` (+ `sample`, `control_id`, `gate_state`, `allowed_not_tested_reason`) | read by the export (rule 6 of section 6) |
-| follow-up inputs | Python: `followup_plan(targets, reference, count_in_reference)` before the counting pass; then `tile_counts`, `records`, `control_depth` per fish | the follow-up needs the counting pass; the report never opens a read set by itself |
+| follow-up inputs | command `followup` (0.4.4): `--states` (state rows), `--target-intervals` (`target`, `contig`, `start0`, `end`), `--reference`, reads per fish (`--bam` / `--cram` / `--reads`), optional `--control-depth` (`sample`, `control_depth`); Python: `followup_plan(targets, reference, count_in_reference)` before the counting pass, then `tile_counts`, `records`, `control_depth` per fish | the report never opens a read set by itself |
+| stored gate inputs (command `gate`, 0.4.4) | stored ledger (`control_id`, `status`, `where`, `summary`, `reason`, `result`, `n_cells`, `cells`; optional `sample`, `target`, `policy`), MAPQ rows (C11), k-mer and depth rows (C12), `region_parity` rows (C13), control-word counts `control_set`, `gc_count`, `count` [, `group`] (C14), a stored catalogue folder (C15-C17), a filter record (C18) | MANUAL section 7 |
 
 ### 4.2 `aamultik`
 
@@ -120,9 +122,15 @@ reason), and with follow-up inputs `FOLLOWUP_tile_profiles.tsv`, `FOLLOWUP_not_c
 
 ### 5.3 Gate (controls C01-C19)
 
-`gate.gate_table` rows per control: `control_id`, `gate_state` (`PASS`, `PASS_REPORTED`, `FAIL_RULE`,
-`FAIL_NOT_TESTED`, `ALLOWED_NOT_TESTED`), `call_gate`. A result state and a gate state answer different questions
-(SPEC section 4).
+`gate.gate_table` rows per control: `sample`, `target`, the seven columns of `control-matrix` (`control_id`, `control`,
+`required_by`, `function`, `fixture_test`, `in_every_production_call`, `pass_rule`), `status` (`RUN`, `NOT_TESTED`,
+`MISSING`), `result` (`PASS`, `FAIL`, `REPORTED`, `NOT_TESTED`, `MISSING`), `reason`, `where`, `summary`, `n_cells`,
+`cells`, `assembly_version` (`NOT_BOUND` without a reference binding), `allowed_not_tested_reason`, `gate_state`
+(`PASS`, `PASS_REPORTED`, `FAIL_RULE`, `FAIL_MISSING`, `FAIL_NOT_TESTED`, `ALLOWED_NOT_TESTED`), `call_gate` (`PASS` /
+`FAIL`). The command `gate` (0.4.4) writes `gate_C01_C19.tsv` with these columns plus `run_state` (`RUN` / `NOT_RUN`),
+`control_source`, `computed_by_this_command`, and when given `policy`, `panel_reference_sha256`, `run_id`,
+`count_store_md5`, `panel_md5`, `panel_version`. A result state and a gate state answer different questions (SPEC
+section 4).
 
 ### 5.4 `aamultik`
 
@@ -182,7 +190,8 @@ and control set, `FT` = `PASS`, the contract missing state, or the `;`-joined fi
 for hard calls 0 / 1 / 2 only). Header lines `##kweave_provenance=`, `##kweave_call_gate=` (and `##kweave_gate=UNBOUND ...`
 for an unbound gate), `##kweave_maturity=`. An INFO line of a link column (`GENE_FAMILY`, `CLUSTER`, ...) is written only
 when a feature in the VCF carries a value of it (0.4.3); the `GENE_FAMILY` INFO description carries `membership_basis=`. Sample columns = fish IDs. ALT is `<KDOS>` (the WeaveSuite SPEC names
-`<FEATURE>`: open decision, see the hand-back).
+`<FEATURE>`: an open decision of the method owner, listed in SPEC section 10 with what a reader can do meanwhile; the
+code writes `<KDOS>` until it is decided).
 
 Rules of the export:
 
@@ -314,7 +323,9 @@ files are written), variant calls, domain coordinates (it passes a `domain` colu
 
 ## 8. Versions and compatibility
 
-`nkmer.__version__` = 0.4.3 (branch `fix/verify-2026-12-12`, closing patch after the confirmation pass; 0.4.2 = fix round 2; 0.4.1 = round 1 on the same branch; 0.4.0 on `review-2026-12-08`). `ENGINE_VERSION` (written into count caches and panel manifests) stays
+`nkmer.__version__` = 0.4.4 (branch `feat/wl142-cram-gate-2026-12-18`: commands `gate`, `followup`, `dosage --cram`,
+`export --family-membership`; no rule changed; 0.4.3 = closing patch on `fix/verify-2026-12-12`, kept by the crosshap
+branches of 17 Dec; 0.4.2 = fix round 2; 0.4.1 = round 1 on the same branch; 0.4.0 on `review-2026-12-08`). `ENGINE_VERSION` (written into count caches and panel manifests) stays
 `nkmer 0.3.0 (F-C07b, 2026-11-30)`: counting and panels are unchanged, so stored counts and panels stay valid.
 Breaks against 0.3.0 are listed in `CHANGES.md` (default outputs of `dosage`; label split of `LOW_SIGNAL`; C11 rule).
 

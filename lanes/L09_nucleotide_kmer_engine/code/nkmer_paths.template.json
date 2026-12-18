@@ -1,0 +1,13 @@
+{
+ "_comment": "Template of nkmer_paths.json for a new machine. Copy this file to nkmer_paths.json beside nkmer_cli.py and replace every <...> value; delete a key you do not use (an empty list / missing key = not used). Every key is optional: a command-line argument or an environment variable (NKMER_REFERENCE, NKMER_CACHE, NKMER_ASSEMBLY_VERSION) wins over this file. reference_sha256 = the value written in the SHA256SUMS file of the assembly release (read from that file, never recomputed); a panel built on a file with another hash is refused. haplotypes = contig-name prefix of each haplotype of a combined reference (remove the key for a single-haplotype reference). The _comment key is ignored.",
+ "reference": "<path to the reference FASTA (a .fai index beside it)>",
+ "reference_sha256": "<sha256 of the reference FASTA, from its SHA256SUMS file>",
+ "assembly": "<assembly name written in the export provenance, e.g. MyAssembly>",
+ "assembly_version": "<version label of this reference, e.g. v1.0>",
+ "frame": "<accession(s) of the coordinate frame, e.g. GCA_000000000.1>",
+ "haplotypes": {"<HapA>": "<contig prefix of haplotype A>", "<HapB>": "<contig prefix of haplotype B>"},
+ "background": "own",
+ "exclude_bed": ["<path to a BED of reference intervals whose words are excluded>"],
+ "exclude_fasta": [],
+ "cache_dir": "<folder for the count cache and dated run folders (a drive with free space)>"
+}

@@ -1,8 +1,9 @@
 # KWeave specification
 
 Tool: KWeave = "Multi-k similarity, containment and diagnostic marker discovery". Part of the hatchery tool ecosystem
-(SatChain, HOGweave, KWeave, ArchWeave, BroodLink, WeaveSuite). State of this file: branch `review-2026-12-08`,
-`nkmer` 0.4.0, 8 Dec 2026. Files, columns, identifiers and coordinates: `INTERFACE.md`. How to run: `MANUAL.md`.
+(SatChain, HOGweave, KWeave, ArchWeave, BroodLink, WeaveSuite). State of this file: branch
+`feat/wl142-cram-gate-2026-12-18`, `nkmer` 0.4.4 (`nkmer.__version__`), 18 Dec 2026. Files, columns, identifiers and
+coordinates: `INTERFACE.md`. How to run: `MANUAL.md`. Changes per version: `CHANGES.md`.
 
 ## 1. Purpose
 
@@ -28,14 +29,17 @@ read set; "not found" is a statement about these words in these reads, and no ga
    group at a level), `SHARED`, `CONTROL_OK` or rejected (off-target occurrence, exclusion set, low complexity).
    Outputs: catalogue, resolvability per level and group, separation of groups, panel version bound to the reference.
 3. **Count.** Words are counted in a read set under a read policy (base quality, flags, duplicates, pairs, MAPQ
-   groups). Counts are cached per source and policy.
+   groups). Counts are cached per source and policy. Read sets: FASTA / FASTQ, BAM (own reader), CRAM decoded by a
+   native `samtools` against the FASTA it was aligned to (`dosage --cram`, full decode, [EXPERIMENTAL]
+   `step:count_cram_native`; the header `@SQ` lines must equal the `.fai` of that FASTA before a record is used).
 4. **Dosage.** Count / (occurrences x control depth), control depth GC-matched from the single-copy control words.
    Estimators: `direct_q`, `assembly_ratio`, `copy_presence`, `copy_sum`; frozen panels: ratio of sums per word class
    (`panel.panel_dosage`). Mixture of copies only where the design is identifiable.
 5. **Result state** per fish x target (section 3). Default since 0.4.0.
-6. **Default follow-up** of rows in a trigger state (section 5), when the counting pass kept the flank words and records.
+6. **Default follow-up** of rows in a trigger state (section 5): command `followup` (0.4.4), which runs the counting
+   pass (tiling words + kept records) on the state rows that `dosage` wrote.
 7. **CC-aware report** (section 6) and **exports** (section 7). Default since 0.4.0.
-8. **Gate** C01-C19 (section 4): whether an estimate may be reported as a production estimate.
+8. **Gate** C01-C19 (section 4): whether an estimate may be reported as a production estimate. Command `gate` (0.4.4).
 
 ## 3. Result states
 
@@ -79,8 +83,22 @@ WL70-state-underdepth-fish (delegated, 7 Dec 2026).
 ## 4. Gate C01-C19
 
 `nkmer control-matrix` lists the 19 controls. `gate.ControlLedger` + `gate.gate_table` give a state per control (`PASS`,
-`PASS_REPORTED`, `FAIL_RULE`, `FAIL_NOT_TESTED`, `ALLOWED_NOT_TESTED`) and `call_gate`. An allow-list entry covers
-`NOT_TESTED` only; a `FAIL_RULE` is never forgiven. `gate_controls.py` computes C11-C18 from stored counts and tables.
+`PASS_REPORTED`, `FAIL_RULE`, `FAIL_MISSING`, `FAIL_NOT_TESTED`, `ALLOWED_NOT_TESTED`) and `call_gate`. An allow-list
+entry covers `NOT_TESTED` only (a control declared not tested, with its reason); a `FAIL_RULE` and a `FAIL_MISSING`
+(no record at all) are never forgiven.
+
+Which code computes which control (one range, the same in every document):
+
+| Controls | Computed by | Command |
+|---|---|---|
+| C01-C08 | `gate.fish_report` (per-fish production call of a frozen panel; the ledger is stored as `gate.tsv`) | none: carried into `gate` from the stored ledger (`--ledger`) |
+| C09-C10 | the separate control steps of the counting pass (`stream.scan_records`), recorded by the caller in the ledger | none: carried from the stored ledger |
+| **C11-C18** | `gate_controls.py`, from stored counts and tables | **`nkmer_cli.py gate`** computes them (C16 needs `--holdout-level` or `--holdout-fraction`, C17 `--lineage-level`) |
+| C19 | not computed in this package: the F1 long-read pass (`pilot/c19_f1_longread_pass.py`) has not been run (`step:gate_C19_long_read_pass` [EXPERIMENTAL]) | `gate` takes it from the stored ledger or `--not-tested C19=<reason>`; otherwise NOT_RUN |
+
+Each row of the `gate` table has `run_state` RUN or NOT_RUN. NOT_RUN = the control has no record (`FAIL_MISSING`) or
+was declared not tested (`FAIL_NOT_TESTED`, or `ALLOWED_NOT_TESTED` when the author's allow-list names it). A NOT_RUN
+control is never `PASS` / `PASS_REPORTED` (the command asserts it before writing).
 
 - **C11 (MAPQ side by side), default rule since 8 Dec 2026:** for k-mer rows, C11 is a run with the two columns
   "all records" (`MAPQ0_included`) and MAPQ >= 20 (`MAPQ20_or_more`). The MAPQ >= 1 column (`MAPQ0_excluded`) is
@@ -128,8 +146,14 @@ thresholds are chosen values, not calibrated (decisions D81-flank-junction-readp
 WL73-interval-rule-covered-tile-share, WL73-v3-interval-guards, WL73-v3-chance-method, WL73-v4-depth-guard).
 
 The follow-up needs the counts of the tiling words and the kept records of the plan regions from the counting pass.
-`report.result_report` never opens a read set; without these inputs each triggered row is listed as not followed with
-the cause {missing runtime dependency}.
+`report.result_report` never opens a read set; `dosage` does not run the pass either (it has no target intervals for the
+flanks), so after `dosage` each triggered row is listed as not followed with the cause {missing runtime dependency}.
+The command `followup` (0.4.4, `nkmer/followup_pass.py`, [EXPERIMENTAL] `step:followup_counting_pass`) runs the pass:
+`followup_plan` on the target intervals, then ONE pass over the reads of each fish (BAM, or CRAM through the native
+samtools route) that counts the tiling words and keeps the placed records overlapping the plan regions; then
+`default_followup` on the stored state rows. FASTA / FASTQ reads have no placement: tiling words are counted, no record
+is kept, and the junction search is not run (named in `FOLLOWUP_not_followed.tsv`). The read set is read once; the
+junction words are counted in the kept records. A region-mode pass (region extraction as the read source) is not packaged.
 
 ## 6. CC-aware report
 
@@ -156,17 +180,24 @@ thresholds are proposals (author decisions D1-D8 open). A score alone does not e
 
 Every analysis step has a planted POS- case and a must-fail NEG- case in `tests/` (synthetic reference, synthetic fish,
 fake pedigree). Test files run one process per file, each under 5 min (`tests/run_package_tests.py`). Results of the
-current state: `docs/TEST_RESULTS_2026-12-08.tsv`.
+current state (nkmer 0.4.4, all 26 L09 test files): `docs/TEST_RESULTS_2026-12-18.tsv`; older result files are history.
+The BAM-against-CRAM identity test skips with its reason when samtools is not installed (section 11 / MANUAL 3.2).
 
 ## 10. Open author questions (not decided in the code)
 
-| Id | Question | What the code does until it is answered |
-|---|---|---|
-| WL70-Q5 | C12: build a new depth estimate (per-gene depth, 78 fish) for the fish and families without one? | C12 stays `FAIL_NOT_TESTED` where no depth row exists; no new estimator |
-| WL70-Q7 | C15-C17: should a pass rule exist, and a copy-level catalogue for miR-430? | reported controls, no pass rule |
-| WL70-Q8 | Are MAPQ >= 20 policies meant to be reportable (no POS- spike can exist for them from single-copy words)? | C14 stays `FAIL_NOT_TESTED` at MAPQ >= 20 policies |
+These are decisions of the method owner (the author of the analysis). The ids are entries of the project's decision
+register; the question is written out here so that the table can be read without it. The code does not decide them.
+What a user can do meanwhile is in the last column: nothing in that column changes a rule.
 
-Answered on 8 Dec 2026: WL70-Q2 (C11 with two columns, section 4).
+| Id | Question | What the code does until it is answered | What a user can do meanwhile |
+|---|---|---|---|
+| WL70-Q5 (C12) | Build a new depth estimate (per-gene depth) for the fish and families that have no depth row, so that C12 can run? | C12 is `FAIL_NOT_TESTED` where no depth row exists; no new estimator is made | give your own depth rows (`gate --depth-rows`, columns of `depth.estimate_depth`) with like units, or declare C12 not tested and ask for an allow-list entry; never fill a depth value |
+| WL70-Q7 (C15-C17) | Should leave-copy / leave-group / leave-lineage out get a pass rule, and should the miR-430 panel get a copy-level catalogue? | reported controls (`PASS_REPORTED` when a table exists), no pass rule; single-family catalogues measure coverage only (`step:gate_C15_C17_single_family` [EXPERIMENTAL]) | read the tables (`C15_leave_copy_out.tsv` ...); do not read `PASS_REPORTED` as a passed test |
+| WL70-Q8 (C14 at MAPQ >= 20) | Are MAPQ >= 20 policies meant to be reportable (no POS- spike can be built for them from single-copy words)? | C14 is `FAIL_NOT_TESTED` at MAPQ >= 20 policies; their estimates are [EXPERIMENTAL] (`step:dosage_mapq20_policies`) | report the all-records policy, or label MAPQ >= 20 values as not gated |
+| ALT allele of the VCF | ALT is `<KDOS>` here; the WeaveSuite SPEC names `<FEATURE>` | `<KDOS>` is written (`export:vcf` [EXPERIMENTAL]) | a reader that expects `<FEATURE>` must map the symbol; the value is in FORMAT `VAL` either way |
+
+Answered on 8 Dec 2026: WL70-Q2 (C11 with two columns, section 4). The C15-C17 pass rule and C12 depth rule above stay
+open: this version does not decide them.
 
 ## 11. Not in this version
 
@@ -175,24 +206,46 @@ Answered on 8 Dec 2026: WL70-Q2 (C11 with two columns, section 4).
 - The measurement-sensitivity and cross-information modules of the v0.2 development line (identifiability matrix,
   calibration grid, sufficiency, cross-information) are development code outside this repository: no calibration of
   record exists yet, and the specification asks that counting, identifiability and calibration be verified first.
-- A packaged driver of the region-mode counting pass that feeds the follow-up (the pass that was run for the first
-  cohort follow-up is lane code that calls `samtools` under WSL).
+- A region-mode counting pass (region extraction as the read source) for the follow-up or for a dosage
+  (`step:count_region_mode` [METHOD NOT YET CORRECT]). The full-decode pass is the command `followup` (0.4.4).
+- The C19 long-read pass (designed, not run).
+- A builder of the pedigree / fish table: it comes from BroodLink (`exports/covariates.tsv`); KWeave only reads it.
 - PLINK `.bed` / `.bim` (a dosage estimate is not a biallelic genotype).
 
 ## 12. Maturity of every step, export and command
 
-Author rule of 8 Dec 2026. Exactly one label each:
+Author rule of 8 Dec 2026. **One label per key** (a key = one step, export file, report table, command or feature):
 
 - **[TESTED]**: tests and a known-answer or POS- / NEG- control pass.
 - **[EXPERIMENTAL]**: runs, but is not validated against an independent answer, or rests on chosen constants.
 - **[METHOD NOT YET CORRECT]**: a known or suspected wrong method. Using it raises a run-time warning
   (`MethodNotYetCorrectWarning`, also printed to stderr).
 
+A command's key (`cli:<command>`) labels the command's own core. What it writes that rests on another step carries
+that step's own key and label, and every file takes the LOWEST label of the keys it holds (`maturity.file_label`;
+the label is written in each file header, `EXPORT_MANIFEST.json` and `RESULT_REPORT_parameters.json`). So `cli:dosage`
+is [TESTED] for its catalogue, counting and 0.3.0 tables while its default result-state files are [EXPERIMENTAL]
+(`step:result_state_generic_catalogue_path`); `cli:export` is [TESTED] while `dosage.vcf` and the set files are
+[EXPERIMENTAL] (`export:vcf`, `export:plink_set`, `export:regenie_*`); `cli:cram-plan` is [TESTED] because it only
+prints a command, while using a region-mode plan as the read source of a dosage is [METHOD NOT YET CORRECT]
+(`step:count_region_mode`, announced when `--regions-bed` is given). No key carries two labels.
+
 A label describes how far the method is validated. It is not the gate state of an estimate and not a statement about a
-result. One source: `nkmer/maturity.py`. Machine-readable copies: `docs/MATURITY.tsv` (written by
-`nkmer_cli.py maturity --out`, compared with the code by a test), the field `maturity` per file in
+result. One source: `nkmer/maturity.py`; the table below is written from it. Machine-readable copies: `docs/MATURITY.tsv`
+(written by `nkmer_cli.py maturity --out`, compared with the code by a test), the field `maturity` per file in
 `EXPORT_MANIFEST.json`, the field `maturity` per table in `RESULT_REPORT_parameters.json`, the header line
-`##kweave_maturity` of the VCF, and the line `[maturity] cli:<command>: <label> ...` that every command prints.
+`##kweave_maturity` of the VCF, and the line `[maturity] <key>: <label> ...` that every command prints.
+
+Family membership registry (`nkmer/membership.py`; N16, N20, N21; key `step:gene_family_membership_partial`): a registry
+row gives `path`, `md5`, `copy_column`, `family_column`, `id_space`, `membership_basis` and `method_reference` (path AND
+md5 of the table or run that produced the membership; required for every accepted basis; the named file is opened and its
+md5 compared, a relative path is read beside the registry, and a missing file, a folder or another md5 is refused: K-N16,
+17 Dec 2026). A basis of label / description / name / not stated is refused. Family values that read like a name (e.g.
+`aerolysin-like`) cannot be refused by their form alone, because an id can look like a word: they are counted
+(`n_label_form_values`) and the count is written in the gene_family header line and the manifest. `export_all` reads the
+registry row and the file md5 again (a frame is not trusted on its attrs), refuses a membership that matches 0 copy
+features, and reports copies matched / not matched. Command line (0.4.4): `export --family-membership <table>
+--membership-registry <registry.tsv> [--membership-min-share x]`.
 
 | Item | Maturity | Basis |
 |---|---|---|
@@ -220,17 +273,8 @@ result. One source: `nkmer/maturity.py`. Machine-readable copies: `docs/MATURITY
 | `step:dosage_policy_not_stated` | [EXPERIMENTAL] | the rows give no policy (empty / nan): the read policy behind the values is not stated, so its validation cannot be read (re-verify N12, 12 Dec 2026) |
 | `step:gene_family_panel_label` | [METHOD NOT YET CORRECT] | gene_family values are panel labels (LiftOn description text), not a sequence-derived membership (MRB063 / CR-87-2); every file that carries gene_family takes this label until an id-keyed membership table is registered and given through membership.load_family_membership |
 | `step:group_files_without_gate` | [EXPERIMENTAL] | no control gate table was given: group_summary / fixed_differences count values whose gate was not run (re-verify N7, 12 Dec 2026) |
-| `step:gate_unbound` | [EXPERIMENTAL] | the gate table has no binding column (assembly_version / panel / run): its PASS is written `PASS_UNBOUND`; every gated file is lowered (confirmation pass N22) |
-| `step:gene_family_membership_partial` | [METHOD NOT YET CORRECT] | a registered membership covers fewer copy features than the stated minimum share (`membership_min_share`, default 1.0); counts in the header and manifest (N20) |
-
-Family membership registry (nkmer/membership.py; N16, N20, N21): a registry row gives path, md5, copy_column, family_column,
-id_space, membership_basis and method_reference (path AND md5 of the table or run that produced the membership; required
-for every accepted basis; the named file is opened and its md5 compared, a relative path is read beside the registry, and a
-missing file, a folder or another md5 is refused: K-N16, 17 Dec 2026). A basis of label / description / name / not stated is refused. Family values that read like a
-name (e.g. `aerolysin-like`) cannot be refused by their form alone, because an id can look like a word: they are counted
-(`n_label_form_values`) and the count is written in the gene_family header line and the manifest. export_all reads the
-registry row and the file md5 again (a frame is not trusted on its attrs), refuses a membership that matches 0 copy
-features, and reports copies matched / not matched.
+| `step:gate_unbound` | [EXPERIMENTAL] | the control gate table has no binding column (assembly_version / panel / run): it is not tied to this run, so its PASS is PASS_UNBOUND (confirmation pass N22, 12 Dec 2026) |
+| `step:gene_family_membership_partial` | [METHOD NOT YET CORRECT] | the registered family membership covers fewer copy features than the stated minimum share: gene_family is missing for the other copies (counts in the header and the manifest; confirmation pass N20, 12 Dec 2026) |
 | `export:long` | [TESTED] | planted states: values, missing-with-reason, never 0 (tests/test_export.py) |
 | `export:matrix` | [TESTED] | pivot of the long table; planted test |
 | `export:state_matrix` | [TESTED] | pivot of the long table; planted test |
@@ -263,21 +307,25 @@ features, and reports copies matched / not matched.
 | `report_table:per_copy` | [EXPERIMENTAL] | passes the caller's per-copy rows through; the per-copy word logic of the first cohort follow-up is not packaged |
 | `cli:selftest` | [TESTED] | synthetic fixture end to end |
 | `cli:discover` | [TESTED] | see step:discover |
-| `cli:dosage` | [TESTED] | 0.3.0 tables: see step:dosage_estimators; the default result states of this command use the generic catalogue path, which is [EXPERIMENTAL] (step:result_state_generic_catalogue_path) |
+| `cli:dosage` | [TESTED] | the command's own core (catalogue + counting + the 0.3.0 tables, step:dosage_estimators). Outputs that rest on another step carry that step's key and label, and a file takes the lowest label it holds: the default result states (step:result_state_generic_catalogue_path [EXPERIMENTAL]) and --cram (step:count_cram_native [EXPERIMENTAL]) |
 | `cli:states` | [TESTED] | see step:result_state; the follow-up tables it may write carry their own labels |
-| `cli:export` | [TESTED] | see the export:* rows; the VCF and the set files are [EXPERIMENTAL] |
+| `cli:export` | [TESTED] | the command's own core (long table, matrices, annotation, covariates: export:* [TESTED]); the VCF and the set files carry their own key and label (export:vcf, export:plink_set, export:regenie_* [EXPERIMENTAL]) |
 | `cli:profile` | [TESTED] | multi-k similarity profile: planted fixture (tests/test_nkmer.py) |
 | `cli:spectrum` | [TESTED] | multiplicity spectrum: planted fixture |
 | `cli:throughput` | [TESTED] | speed measurement on a synthetic sequence; thread count must not change the result (asserted) |
 | `cli:settings` | [TESTED] | prints the settings block |
-| `cli:cram-plan` | [TESTED] | prints the samtools command (dry mode); with --regions-bed it plans a region-mode source: see step:count_region_mode |
+| `cli:cram-plan` | [TESTED] | prints the samtools command (dry mode; tested: the command text). It runs nothing, so its label is that of the printing; USING a region-mode plan as the read source of a dosage is step:count_region_mode [METHOD NOT YET CORRECT] (announced when --regions-bed is given) |
 | `cli:control-matrix` | [TESTED] | prints the 19 controls |
 | `cli:rebuild` | [TESTED] | panel rebuild on another assembly version and word-state comparison: planted tests (tests/test_fc07b_panel.py) |
 | `cli:maturity` | [TESTED] | prints this table |
-| `cli:crosshap` | [EXPERIMENTAL] | see section 13 |
-| `step:crosshap_copy_words` | [EXPERIMENTAL] | planted fixtures (tests/test_crosshap.py); not validated against an independent answer; k and word classes are chosen settings |
-| `step:crosshap_array_words` | [EXPERIMENTAL] | planted fixtures; array tables also carry step:crosshap_label_seeded_membership |
-| `step:crosshap_label_seeded_membership` | [METHOD NOT YET CORRECT] | arrays = label-seeded HOGweave clusters / family units |
+| `cli:gate` | [TESTED] | gate table from stored tables through gate.ControlLedger / gate_table (computes C11-C18, carries C01-C10 / C19 from a stored ledger): planted POS- and must-fail NEG- cases, a control without input reads NOT_RUN and fails (tests/test_wl142_commands.py); the controls keep their own labels (step:gate_controls_C11_C18, step:gate_C15_C17_single_family) |
+| `cli:followup` | [EXPERIMENTAL] | see step:followup_counting_pass; the follow-up tables carry their own labels (report_table:*) |
+| `step:followup_counting_pass` | [EXPERIMENTAL] | one pass per fish: tiling-word counts + records kept in the plan regions (WL142, 18 Dec 2026); a planted deletion is recovered end to end from a BAM (tests/test_wl142_commands.py); not yet run on real reads |
+| `step:count_cram_native` | [EXPERIMENTAL] | dosage --cram: native samtools route (no WSL). The pipeline is checked with a planted samtools stand-in (identical counts to the BAM reader); the BAM-against-CRAM identity test with a real samtools is skipped where samtools is not installed (development machine, 18 Dec 2026) {missing runtime dependency} |
+| `cli:crosshap` | [EXPERIMENTAL] | cross-haplotype shared-word table (17 Dec 2026): see step:crosshap_copy_words, step:crosshap_array_words |
+| `step:crosshap_copy_words` | [EXPERIMENTAL] | copy x copy shared words, Jaccard, containment, word classes against the genome, multiplicity, coverage: planted fixtures with hand-computed answers (tests/test_crosshap.py); not validated against an independent answer; k values and word classes are chosen settings |
+| `step:crosshap_array_words` | [EXPERIMENTAL] | array x array union of words (each copy once), counterpart shares, reciprocal best arrays: planted fixtures; the array tables also carry step:crosshap_label_seeded_membership |
+| `step:crosshap_label_seeded_membership` | [METHOD NOT YET CORRECT] | the arrays are HOGweave catalogue clusters / family units whose membership is label-seeded (name hits UNION orthogroup genes); every array table takes this label until a sequence-derived membership is registered |
 | `feature:aamultik_profile` | [TESTED] | multi-k pair profiles: synthetic fixture with planted lineages; legacy J4 mode regression-tested |
 | `feature:aamultik_calibrate_rank` | [EXPERIMENTAL] | every threshold is a proposal (author decisions D1-D8 open); the real regression fixture is not in this repository |
 | `feature:aamultik_sixframe` | [TESTED] | planted forward / reverse copies in DNA windows |

@@ -4,6 +4,37 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-18: branch `feat/wl142-cram-gate-2026-12-18` (from d50a594 + the README logo commit; not released, not pushed): nkmer 0.4.4
+
+Closes the command-line gaps of the documentation review (WL142 item MS17). No counting, panel, state, gate or export
+rule changed; every number of 0.4.3 is unchanged on the same inputs.
+- `dosage --cram sample=file --cram-reference ref.fa [--samtools path] [--samtools-threads n]`: CRAM counted through a
+  native samtools (`CramSource(launcher="native")`, full decode, no WSL, no shell; REF_PATH / REF_CACHE switched off so
+  no reference is fetched). samtools, the reference and its `.fai` and each file are checked before the catalogue is
+  built; the header `@SQ` lines are checked against the `.fai` before any record is used. New key
+  `step:count_cram_native` [EXPERIMENTAL]: on the development machine samtools is not installed, so the BAM-against-CRAM
+  identity test is skipped there {missing runtime dependency}; the pipeline is tested with a planted samtools stand-in
+  (identical counts to the BAM reader, with and without base-quality masking and duplicate removal).
+- `gate`: the gate table of one fish from stored tables (`nkmer/gate_run.py`). Computes C11-C18 (`gate_controls.py`),
+  carries C01-C10 (and C19) from a stored ledger (`--ledger`, `--carry`), takes `--not-tested Cxx=reason` and the
+  author's `--allow-not-tested`; reference binding and run columns (`--run-id`, `--count-store-md5`, `--panel-md5`,
+  `--panel-version`) are written so that `export --gate` can bind it. New columns `run_state` (RUN / NOT_RUN),
+  `control_source`, `computed_by_this_command`. A control without input stays MISSING (`FAIL_MISSING`, NOT_RUN): never
+  PASS. One source per control (a control computed here and also given in the ledger is refused). Key `cli:gate` [TESTED].
+- `followup`: the counting pass of the default follow-up (`nkmer/followup_pass.py`): plan of tiling words, one pass per
+  fish (BAM, CRAM, or FASTA / FASTQ without placement) counting the tiling words and keeping the records of the plan
+  regions, then `followup.default_followup` on the stored state rows. Keys `cli:followup`, `step:followup_counting_pass`
+  [EXPERIMENTAL].
+- `export --family-membership <table> --membership-registry <registry> [--membership-min-share x]`: the registered
+  family membership on the command line (before: Python only).
+- Templates for a new machine: `nkmer_paths.template.json`, `multik_paths.template.json` (no real path).
+- Text only: the C11 row of `control-matrix` names the two-column rule of k-mer rows; maturity reasons of `cli:dosage`,
+  `cli:export`, `cli:cram-plan` say which part each label covers (one label per key; labels unchanged).
+- Docs: one version (0.4.4) in README, SPEC, MANUAL, INTERFACE; SPEC section 4 table of which code computes which control;
+  SPEC section 12 written from `nkmer/maturity.py` (membership paragraph before the table); MANUAL sections for every
+  command, option, word state, status word and table column; open decisions listed in SPEC section 10.
+- Tests: `tests/test_wl142_commands.py`.
+
 ## 2026-12-17: branch `fix/crosshap-check-2026-12-17` (from 7f14c27; not released, not pushed)
 
 - Closes the findings of the independent check of crosshap run r1 (its recount of the stored numbers had no mismatch):
