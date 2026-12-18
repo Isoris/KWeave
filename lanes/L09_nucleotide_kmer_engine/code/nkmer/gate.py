@@ -50,8 +50,10 @@ REQUIRED_CONTROLS = [
      "stream.scan_records (ReadPolicy.require_flags)", "test_fc07b_stream::test_POS_duplicates_in_equals_nondup_plus_duponly...", False, "additivity exact; reported side by side"),
     ("C10", "base-quality policies Q0 / Q20 / Q25 / Q30, same masking for target and control", "author decisions 2026-11-29",
      "stream.scan_records; readers.mask_low_quality", "test_fc07b_stream::test_POS_quality_masking_is_identical...", False, "reported side by side"),
-    ("C11", "MAPQ 0 included / excluded / >= 20 side by side (depth)", "U1b bedcov.sh:14-15; W35 05_k6_depth_dosage.py; L17 R05",
-     "depth.DepthAccumulator / estimate_depth", "test_fc07b_depth::test_POS_planted_copy_number...", False, "reported side by side"),
+    ("C11", "MAPQ 0 included / excluded / >= 20 side by side: k-mer rows need two columns (all records + MAPQ >= 20; decision "
+            "WL70-Q2-C11-third-column, 8 Dec 2026), rows of other methods (depth) need all three", "U1b bedcov.sh:14-15; W35 05_k6_depth_dosage.py; L17 R05",
+     "depth.DepthAccumulator / estimate_depth; gate_controls.mapq_side_by_side / mapq_status", "test_fc07b_depth::test_POS_planted_copy_number...; "
+     "test_wl70_c11_c19::test_C11_*", False, "reported side by side (RUN when the required columns exist for the target)"),
     ("C12", "k-mer and depth estimates per fish in one table", "spec 29 section 3 (K6) and section 6 (X006)",
      "depth.kmer_depth_table", "test_fc07b_depth_cells::test_POS_collapsed_reference...", False, "reported; bias and dispersion, no forced agreement; unlike units refused"),
     ("C13", "region-versus-full parity", "author 2026-11-30; U1d parity on 3 fish; L17 R13",
