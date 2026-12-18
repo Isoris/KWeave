@@ -10,7 +10,7 @@
 
 **Figure.** Gene tree of 25 hatching-enzyme copies, with one 21-base word per ancestral gene. Each word is in every copy of its gene and in no other coding sequence of the two haplotypes. Below each word are the seven amino acids it spells, and what the other genes have at the same place in the protein alignment. Red marks a different amino acid.
 
-**Whole genome.** The words of genes 3 and 4 occur once per labelled copy in the two genomes, both strands, and nowhere else. The words of genes 1 and 2 are in every labelled copy and at 8 further places (3 Gar, 5 Mac) without a labelled copy; these may be missed copies or fragments and have not been checked.
+**Whole genome.** The words of genes 3 and 4 occur once per labelled copy in the two genomes, both strands, and nowhere else. The words of genes 1 and 2 are in every labelled copy and at 8 further places (3 Gar, 5 Mac) without a labelled copy. A separate genome search by protein (`weavesuite recovery`, proposal of 18 December 2026, not yet checked independently) has a candidate copy over 7 of the 8 places (6 candidate intervals). The eighth place lies in an annotated gene model of 46 amino acids. Some of these copies carry a stop codon or a frame break, so a place is not a count of working genes.
 
 **Limit.** The words were found by a script for this figure, not by `nkmer discover`. They have not been counted in reads yet.
 
