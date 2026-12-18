@@ -104,6 +104,39 @@ def _resolve(args):
     return args
 
 
+def _default_controls(args):
+    """Controls that run by default (WL142 MS25; kweave_measure.controls). Before any counting: the plan of every
+    control (RUN / NOT_RUN / NOT_APPLICABLE) for this target table; NEG- absent words are added when the table has no
+    NEGATIVE rows; a table without single-copy controls is refused unless C01 is switched off with a reason.
+    --no-gc-match switches C01 off (stated in every header; maturity [EXPERIMENTAL])."""
+    from kweave_measure import controls as CT
+    try:
+        sw = CT.parse_switches(getattr(args, "no_control", None))
+    except ValueError as e:
+        sys.exit(str(e))
+    if getattr(args, "no_gc_match", False):
+        sw.setdefault("C01", "--no-gc-match: the normaliser is not GC-matched")
+    t = pd.read_csv(args.targets, sep="\t", comment="#", dtype=str).fillna("")
+    arr = tuple(x for x in (getattr(args, "array_classes", None) or "").split(",") if x)
+    plan, errors, actions = CT.plan_default_controls(t, sw, getattr(args, "min_control_sets", 2), arr)
+    if errors:
+        sys.exit("default controls: " + "; ".join(errors))
+    os.makedirs(args.out, exist_ok=True)
+    statement = ""
+    if "add_neg_absent" in actions:
+        args.targets, args.targets_fasta, statement = CT.add_neg_absent(args.targets, args.targets_fasta,
+                                                                        os.path.join(args.out, "default_controls"))
+        print(f"[controls] {statement}")
+    head = CT.plan_header(plan) + ([f"# {statement}"] if statement else [])
+    with open(os.path.join(args.out, "CONTROL_PLAN.tsv"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(head) + "\n")
+        plan.to_csv(fh, sep="\t", index=False)
+    for line in head:
+        print(f"[controls] {line[2:]}")
+    args.control_plan = plan
+    return plan
+
+
 def _catalogue(args):
     if not args.targets:
         sys.exit("discover / dosage need --targets <target table .tsv> (format: target_definitions/TARGET_TABLE_TEMPLATE.tsv); "
@@ -111,6 +144,7 @@ def _catalogue(args):
     if not args.reference:
         sys.exit("no reference: give --reference <fasta>, set NKMER_REFERENCE, or fill 'reference' in nkmer_paths.json")
     S = Settings()
+    _default_controls(args)
     tset = nkmer.TargetSet.from_tsv(args.targets, reference=args.reference, fasta=args.targets_fasta)
     extra = dict(x.split("=", 1) for x in (args.extra_reference or []))
     cat = nkmer.discover(tset, k=args.k or S.k, reference=args.reference, cache_dir=args.cache_dir,
@@ -156,7 +190,15 @@ def cmd_dosage(args):
         if not args.no_states:
             met.append(nkmer.metrics_from_catalogue(cat, counts, sample, settings=S, gc_matched=not args.no_gc_match,
                                                     ploidy_factor=args.ploidy_factor, policy=pol.key()))
-    nkmer.DosageResult(pd.concat(est), pd.concat(mc), pd.concat(cd)).write(args.out)
+    E = pd.concat(est)
+    plan = getattr(args, "control_plan", None)
+    off = plan[plan.state == "NOT_RUN"] if plan is not None else pd.DataFrame(columns=["control_id"])
+    # rule 11: the normalisation is named in every row; a switched-off default lowers the maturity of the row
+    E["normalisation"] = ("not GC-matched (--no-gc-match) [EXPERIMENTAL]" if args.no_gc_match
+                          else "GC-matched single-copy control depth (ratio of sums)")
+    E["default_controls_not_run"] = ",".join(off.control_id) if len(off) else ""
+    E["controls_maturity"] = "[EXPERIMENTAL] (a default control did not run; CONTROL_PLAN.tsv)" if len(off) else ""
+    nkmer.DosageResult(E, pd.concat(mc), pd.concat(cd)).write(args.out)
     if met:
         _states_and_exports(pd.concat(met, ignore_index=True), args, estimates=pd.concat(est), cat=cat)
     print(pd.concat(est)[["sample", "level", "group", "estimator", "estimate", "n_regions", "n_tracts", "status", "qc_flags"]].to_string(index=False))
@@ -481,16 +523,28 @@ def cmd_gate(args):
             sys.exit("reference binding needs all three: --panel-reference-sha256, --approved-reference-sha256, --assembly-version")
         binding = dict(panel_reference_sha256=b[0], approved_reference_sha256=b[1], assembly_version=b[2])
     out = args.out or os.path.join(os.getcwd(), f"gate_{args.sample}_{datetime.date.today().isoformat()}")
+    not_tested = _kv(args.not_tested, "--not-tested") or {}
+    allow = _kv(args.allow_not_tested, "--allow-not-tested") or {}
+    if args.control_plan:
+        # default controls that did not run (CONTROL_PLAN.tsv of discover / dosage): NOT_RUN can never pass, so they
+        # enter as NOT_TESTED and cannot be allow-listed
+        from kweave_measure import controls as CT
+        plan = pd.read_csv(args.control_plan, sep="\t", comment="#", dtype=str)
+        for cid, why in CT.not_tested_for_gate(plan).items():
+            not_tested.setdefault(cid, f"default control NOT_RUN: {why}")
+            if cid in allow:
+                print(f"[gate] {cid}: allow-list ignored (default control NOT_RUN in the control plan; it can never pass)")
+                allow.pop(cid)
     try:
         G, _side = GR.gate_from_stored(
             args.sample, out, targets=args.target, policy=args.policy, ledger=args.ledger, carry=args.carry,
-            not_tested=_kv(args.not_tested, "--not-tested"), mapq_rows=args.mapq_rows, kmer_rows=args.kmer_rows,
+            not_tested=not_tested or None, mapq_rows=args.mapq_rows, kmer_rows=args.kmer_rows,
             depth_rows=args.depth_rows, c12_pairs=args.c12_pair, parity=args.parity, parity_read_source=args.parity_read_source,
             spike_controls=args.spike_controls, spike_seed=args.spike_seed, panel_dir=args.panel_dir, level=args.level,
             unit_level=args.unit_level, holdout_level=args.holdout_level, holdout_fraction=args.holdout_fraction,
             holdout_reps=args.holdout_reps, holdout_seed=args.holdout_seed, lineage_level=args.lineage_level,
             filter_record=args.filter_record, word_classes=args.word_classes.split(",") if args.word_classes else None,
-            allow_not_tested=_kv(args.allow_not_tested, "--allow-not-tested"), reference_binding=binding,
+            allow_not_tested=allow or None, reference_binding=binding,
             bind_columns=dict(run_id=args.run_id, count_store_md5=args.count_store_md5, panel_md5=args.panel_md5,
                               panel_version=args.panel_version),
             real_fish=not args.planted, ledger_equivalence=_kv(args.ledger_equivalence, "--ledger-equivalence"))
@@ -614,6 +668,12 @@ def main(argv=None):
         p.add_argument("--out")
         p.add_argument("--haplotype", action="append", help="name=contig prefix of a combined reference; repeatable")
         p.add_argument("--background", help="own (default), all, or haplotype name(s) separated by commas")
+        p.add_argument("--no-control", dest="no_control", action="append",
+                       help="Cxx=reason: switch a default control off (written in every header; outputs [EXPERIMENTAL]); repeatable")
+        p.add_argument("--min-control-sets", dest="min_control_sets", type=int, default=2,
+                       help="independent single-copy control sets expected (column control_set; default 2)")
+        p.add_argument("--array-classes", dest="array_classes",
+                       help="comma list of target classes handled as arrays / high-copy targets (C20-C25 controls)")
         if name == "dosage":
             p.add_argument("--reads", action="append", help="sample=file[,file] FASTA / FASTQ (.gz ok); repeatable")
             p.add_argument("--bam", action="append", help="sample=file BAM (pure-Python reader; for a CRAM use --cram)")
@@ -672,6 +732,8 @@ def main(argv=None):
     p.add_argument("--ledger", help="stored gate table / ledger (control_id, status, where, summary, reason, result, n_cells, cells)")
     p.add_argument("--ledger-equivalence", dest="ledger_equivalence", action="append",
                    help="run_id=<reason> | panel_md5=<reason> | count_store_md5=<reason>: declare a ledger of another run / panel equivalent")
+    p.add_argument("--control-plan", dest="control_plan",
+                   help="CONTROL_PLAN.tsv of discover / dosage: default controls NOT_RUN enter as NOT_TESTED (never allow-listed)")
     p.add_argument("--carry", help="controls carried from --ledger (e.g. C01-C10; default: every control the ledger holds)")
     p.add_argument("--not-tested", dest="not_tested", action="append", help="Cxx=reason: declare a control NOT_TESTED (repeatable)")
     p.add_argument("--allow-not-tested", dest="allow_not_tested", action="append",
