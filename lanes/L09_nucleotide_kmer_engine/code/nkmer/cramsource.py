@@ -26,11 +26,20 @@ Dry mode: `dry_run()` returns the exact command without running anything.
 WSL: this module launches wsl.exe ONLY when `allow_wsl=True` is passed and no `stream_factory` is given. The
 F-C07b coding worker did not run that path (no WSL allowed in that round): it was last run by the three-fish pilot
 (lane L16, 2026-11-29) as lane glue; here it is exercised through fake streams (`stream_factory`, `header_factory`).
+
+Native launcher (WL142, 18 Dec 2026; `launcher="native"`, the route of `nkmer_cli.py dosage --cram`): a samtools found
+on this machine (find_samtools: --samtools / NKMER_SAMTOOLS / PATH) is started directly, without a shell and without
+WSL: `samtools view -H -T <ref> <file>` for the header, `samtools view -@n -F <flags> [-f <flags>] -T <ref> <file>` for
+the records (full SAM lines). REF_PATH / REF_CACHE point to a path that does not exist, so samtools never fetches a
+reference from the network: the file is decoded against the FASTA given, or not at all. Full mode only (region mode
+stays [METHOD NOT YET CORRECT] for a dosage and is planned by `cram-plan`). Maturity: step:count_cram_native.
 """
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
+import sys
 import threading
 
 from . import bamio, core
@@ -44,6 +53,45 @@ class ReferenceMismatchError(ValueError):
 
 class RecordCountError(RuntimeError):
     pass
+
+
+class SamtoolsNotFoundError(FileNotFoundError):
+    pass
+
+
+NO_REMOTE_REF = os.path.join(os.path.abspath(os.sep), "nkmer_no_remote_reference_nonexistent")
+
+
+def find_samtools(samtools=None):
+    """argv prefix of a native samtools: `samtools` (path or name) when given, else the environment variable
+    NKMER_SAMTOOLS, else 'samtools' on PATH. A path ending in .py is run with this Python (a planted stand-in of the
+    tests). Raises SamtoolsNotFoundError naming the missing dependency."""
+    cand = str(samtools or os.environ.get("NKMER_SAMTOOLS") or "samtools")
+    if cand.lower().endswith(".py"):
+        if not os.path.isfile(cand):
+            raise SamtoolsNotFoundError(f"samtools stand-in {cand} does not exist {{missing runtime dependency}}")
+        return [sys.executable, "-B", cand]
+    hit = shutil.which(cand)
+    if not hit:
+        raise SamtoolsNotFoundError(
+            f"samtools not found ({cand!r} is not an executable on PATH): CRAM records are decoded by samtools; install it "
+            "(e.g. conda install -c bioconda samtools) and put it on PATH, or give --samtools <path> / set NKMER_SAMTOOLS "
+            "{missing runtime dependency}. Other routes: convert the CRAM to BAM or FASTQ elsewhere and use --bam / --reads.")
+    return [hit]
+
+
+def check_reference_files(reference):
+    """The reference of a CRAM: given, a file, with its .fai beside it. Raises FileNotFoundError / ValueError with the
+    cause; returns the absolute path."""
+    if not reference:
+        raise ValueError("a CRAM is decoded only against the FASTA it was aligned to: give it (--cram-reference <fasta>)")
+    ref = os.path.abspath(str(reference))
+    if not os.path.isfile(ref):
+        raise FileNotFoundError(f"CRAM reference {ref} does not exist")
+    if not os.path.isfile(ref + ".fai"):
+        raise FileNotFoundError(f"CRAM reference {ref} has no .fai index beside it (samtools faidx {os.path.basename(ref)}); "
+                                "the @SQ names and lengths of the CRAM header are checked against it")
+    return ref
 
 
 def wsl_path(p):
@@ -131,11 +179,17 @@ class CramSource:
     def __init__(self, path, reference=None, sample="", policy: ReadPolicy = None, mode="full", regions=None,
                  include_unmapped=False, expected_records=None, samtools_threads=6, wsl_distro="Ubuntu-24.04",
                  samtools="samtools", stream_factory=None, header_factory=None, allow_wsl=False, source_id=None,
-                 keep_slice=None, regions_bed=None, layout="cut -f1-6,10,11"):
+                 keep_slice=None, regions_bed=None, layout="cut -f1-6,10,11", launcher="wsl"):
         self.path, self.reference, self.sample = str(path), (str(reference) if reference else None), sample
         self.policy = policy or ReadPolicy()
         if mode not in ("full", "regions"):
             raise ValueError("mode is 'full' or 'regions'")
+        if launcher not in ("wsl", "native"):
+            raise ValueError("launcher is 'wsl' (built-in WSL launcher, allow_wsl=True) or 'native' (samtools on this machine)")
+        if launcher == "native" and mode != "full":
+            raise ValueError("the native launcher counts full decodes only: region mode is [METHOD NOT YET CORRECT] for a dosage "
+                             "(step:count_region_mode); plan it with `cram-plan --regions-bed`")
+        self.launcher = launcher
         if mode == "full" and (regions or include_unmapped):
             raise ValueError("regions / include_unmapped belong to mode='regions'")
         if mode == "regions" and not regions:
@@ -178,9 +232,55 @@ class CramSource:
     def bed_path(self):
         return self.regions_bed or (self.keep_slice + ".regions.bed" if self.keep_slice else None)
 
+    def native_argv(self, header=False):
+        """argv of the native launcher (no shell): header or record stream of a full decode."""
+        base = find_samtools(self.samtools if self.samtools != "samtools" else None)
+        ref = check_reference_files(self.reference)
+        if header:
+            return base + ["view", "-H", "-T", ref, self.path]
+        f = ["-F", f"0x{self.stream_drop_flags:x}"] + (["-f", f"0x{self.stream_require_flags:x}"] if self.stream_require_flags else [])
+        return base + ["view", f"-@{self.samtools_threads}"] + f + ["-T", ref, self.path]
+
+    def preflight(self):
+        """Checks of the native route before any record is read: CRAM file, reference + .fai, samtools. Returns the argv."""
+        if not os.path.isfile(self.path):
+            raise FileNotFoundError(f"CRAM {self.path} does not exist")
+        return self.native_argv()
+
+    @staticmethod
+    def _native_env():
+        return dict(os.environ, REF_PATH=NO_REMOTE_REF, REF_CACHE=NO_REMOTE_REF)
+
+    def _native_header(self):
+        p = subprocess.run(self.native_argv(header=True), capture_output=True, env=self._native_env())
+        if p.returncode != 0:
+            raise RuntimeError(f"samtools view -H ended with exit code {p.returncode}: {p.stderr[-500:]!r}")
+        return p.stdout.decode("utf-8", "replace")
+
+    def _native_stream(self):
+        p = subprocess.Popen(self.native_argv(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self._native_env(),
+                             bufsize=1 << 24)
+        err = []
+        th = threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True)
+        th.start()
+        try:
+            for line in p.stdout:
+                yield line
+        finally:
+            p.stdout.close()
+            rc = p.wait()
+            th.join(5)
+        if rc != 0:
+            raise RuntimeError(f"samtools view ended with exit code {rc}: {b''.join(err)[-500:]!r}")
+
     def command(self):
         """The exact bash command of the pipeline (text). Full mode reads the CRAM from stdin."""
-        env = "export REF_PATH=/nonexistent REF_CACHE=/nonexistent; set -o pipefail; "
+        if self.launcher == "native":
+            try:
+                return " ".join(self.native_argv())
+            except (FileNotFoundError, ValueError) as e:
+                return f"<native samtools route not ready: {e}>"
+        env ="export REF_PATH=/nonexistent REF_CACHE=/nonexistent; set -o pipefail; "
         if self.mode == "full":
             return env + f"{self._view()} - | {self.layout}"
         bed = self.bed_path() or "<regions.bed: give regions_bed= or keep_slice=>"
@@ -201,8 +301,10 @@ class CramSource:
 
     def dry_run(self, write_bed=False):
         """What would run, without running it: dict(launcher, command, stdin, read_source, ...)."""
-        d = dict(launcher=f"wsl.exe -d {self.wsl_distro} -e bash -c <command>", command=self.command(),
-                 stdin=("CRAM bytes written by Windows Python in 4-MB blocks" if self.mode == "full"
+        d = dict(launcher=(f"wsl.exe -d {self.wsl_distro} -e bash -c <command>" if self.launcher == "wsl"
+                           else "native samtools (no shell, no WSL; REF_PATH / REF_CACHE switched off)"), command=self.command(),
+                 stdin=("none (samtools opens the file)" if self.launcher == "native"
+                        else "CRAM bytes written by Windows Python in 4-MB blocks" if self.mode == "full"
                         else "none (samtools opens the file and its index for random access)"),
                  read_source=self.read_source, file=self.path, reference=self.reference,
                  stream_filter=f"-F 0x{self.stream_drop_flags:x}" + (f" -f 0x{self.stream_require_flags:x}" if self.stream_require_flags else ""),
@@ -263,7 +365,8 @@ class CramSource:
                 "to). Approved routes: (1) Galaxy: samtools fastq / view -b to FASTQ or BAM, then FastxSource / "
                 "BamSource; (2) samtools under WSL with the author's go (this class, allow_wsl=True); (3) any "
                 "caller-supplied stream (stream_factory).")
-        header = (self.header_factory or self._default_header)()
+        native = self.launcher == "native"
+        header = (self.header_factory or (self._native_header if native else self._default_header))()
         self.header_check = check_header_against_fai(header, self.reference)
         self.reset_counters()
         writer = None
@@ -276,7 +379,7 @@ class CramSource:
                 regions=self.regions, regions_hash=self.regions_hash, regions_bp=self.regions_bp,
                 include_unmapped=self.include_unmapped, command=self.command(), header_check=self.header_check))
         drop, req = self.stream_drop_flags, self.stream_require_flags
-        for rec in bamio.read_sam_text((self.stream_factory or self._default_stream)()):
+        for rec in bamio.read_sam_text((self.stream_factory or (self._native_stream if native else self._default_stream))()):
             fl = rec[0]
             if fl & drop or (req and (fl & req) != req):
                 self.n_filtered_in_python += 1
