@@ -5,14 +5,20 @@
   </picture>
 </p>
 
+<!-- WEAVE:BADGES -->
+<p align="center">
+<a href="LICENSE"><img alt="licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue"></a>
+<a href="CHANGES.md"><img alt="version: 0.1.1-pre" src="https://img.shields.io/badge/version-0.1.1--pre-informational"></a>
+<img alt="status: pre-release" src="https://img.shields.io/badge/status-pre--release-orange">
+<a href="https://doi.org/10.5281/zenodo.24755047"><img alt="DOI: 10.5281/zenodo.24755047" src="https://img.shields.io/badge/DOI-10.5281/zenodo.24755047-1682D4"></a>
+</p>
+
+<p align="center"><sub>Part of the Weave toolkit: <a href="https://github.com/Isoris/ArchWeave">ArchWeave</a> · <a href="https://github.com/Isoris/CopyWeave">CopyWeave</a> · <a href="https://github.com/Isoris/HOGweave">HOGweave</a> · <b>KWeave</b> · <a href="https://github.com/Isoris/NameWeave">NameWeave</a> · <a href="https://github.com/Isoris/ScanWeave">ScanWeave</a> · <a href="https://github.com/Isoris/WeaveSuite">WeaveSuite</a></sub></p>
+
+
 # KWeave
 
 *K-mer analysis and copy dosage.*
-
-<!-- SYNC:BEGIN (written by tools/sync_from_lanes.py) -->
-> **Snapshot.** This repository is a snapshot of the WL12 lane code taken on 2026-12-08 02:52 by `tools/sync_from_lanes.py`. The lanes under `F:\data\_WL_GFC_SD_closure_2026-11-29\` stay the working copies until the author decides otherwise. File-by-file provenance: `SYNC_MANIFEST.tsv`.
-> **L09: snapshot taken while a fix round (or its verification) was running: resync before use (code changed after the last status file).**
-<!-- SYNC:END -->
 
 <!-- DOI:BEGIN -->
 **Citation and archive.** Version 0.1.1-pre was published on Zenodo on 2026-12-03: version DOI `10.5281/zenodo.24764871`, concept DOI `10.5281/zenodo.24755047` (all versions). The deposited archive was built from commit 79f366d. Citation metadata: `CITATION.cff`; Zenodo metadata: `.zenodo.json` and `docs/zenodo/`.
@@ -108,3 +114,10 @@ is given. The production pilots read fClaHyb v1.0.1 / v1.0.2 FASTA and the popul
 
 Lanes L07 and L09 of WL12 (`F:\data\_WL_GFC_SD_closure_2026-11-29\`), written 29 Nov - 1 Dec 2026; receipts in each lane
 folder (`RECEIPT_*.md`, `RESULTS\RECEIPT_*.md`). Name fixed by the author on 1 Dec 2026. Licence: MIT (`LICENSE`), as SatChain.
+
+## Snapshot provenance
+
+<!-- SYNC:BEGIN (written by tools/sync_from_lanes.py) -->
+> **Snapshot.** This repository is a snapshot of the WL12 lane code taken on 2026-12-08 02:52 by `tools/sync_from_lanes.py`. The lanes under `F:\data\_WL_GFC_SD_closure_2026-11-29\` stay the working copies until the author decides otherwise. File-by-file provenance: `SYNC_MANIFEST.tsv`.
+> **L09: snapshot taken while a fix round (or its verification) was running: resync before use (code changed after the last status file).**
+<!-- SYNC:END -->
