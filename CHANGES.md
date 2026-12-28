@@ -19,6 +19,8 @@ of the sync tool are written in this repository; every other file under `lanes/`
   Independent check (29 Dec 2026): 1,740 cells and all printed numbers of the real page confirmed. Corrected for other inputs: an individual or copy without a measured cell has no count
   (it was 0), quotes in ids, `$` in names, 60 copies and 150 small families fit, rows that start with # are refused (also in `low-call` and `word-catalogue`).
 - `measure class-state-page` (MANUAL 17.7): port of the page of low copies by inversion karyotype of paper MS2B (Extended Data Fig. 3) for any declared classes and regions; the rule of the states is shared with `copy-matrix-page`.
+  Independent check (29 Dec 2026): 1,027 values of the real page confirmed. Corrected for other inputs: limits that are no number, empty counts shown as 0, squares under the next column,
+  classes without a measured individual in the reading sentence, `no` read as yes, equal or white class colours, wrong form of the spec; what is not drawn is told.
 - `measure variable-copies` (MANUAL 17.4), new method, not a port: rank of copies and clusters by the variation of their dosage among samples.
   Corrected after the independent check (28 Dec 2026): two states need separate dosage levels, not only low and high samples; the family grade uses the P inside
   the declared blocks and must exceed the controls; controls and targets are scaled alike; a missing copy gives no cluster sum for that sample; `1.0` is read as yes,

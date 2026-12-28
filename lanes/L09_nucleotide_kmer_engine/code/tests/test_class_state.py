@@ -89,3 +89,65 @@ def test_refused(tmp_path, tables, spec, word):
     with pytest.raises(SystemExit) as e:
         go(tmp_path, dict(SPEC, **spec), **tables)
     assert word in str(e.value)
+
+
+# ---- faults found by the independent check of 29 Dec 2026
+def only(**k):
+    return dict({a: b for a, b in SPEC.items() if a != "coverage"}, **k)
+
+
+def cover(**k):
+    return dict(coverage=dict(SPEC["coverage"], **k))
+
+
+@pytest.mark.parametrize("spec, word", [(only(low_dosage=float("nan")), "not a number"), (only(low_dosage="x"), "not a number"), (only(min_found=float("inf")), "not a number"), (only(classes=["a", "b"]), "no list of entries"),
+                                        (only(classes=[dict(SPEC["classes"][0]), dict(SPEC["classes"][1], colour="#D98A1E")]), "colour of its own"), (only(classes=[dict(SPEC["classes"][0], colour="white"), SPEC["classes"][1]]), "white"),
+                                        ([1], "not a set of fields"), (cover(rows=[dict(r, mark=True) for r in SPEC["coverage"]["rows"]]), "only one coverage row"), (cover(columns=[dict(c, counted="maybe") for c in SPEC["coverage"]["columns"]]), "yes or no")])
+def test_CHECK_refused(tmp_path, spec, word):
+    with pytest.raises(SystemExit) as e:
+        go(tmp_path, spec)
+    assert word in str(e.value)
+
+
+def test_CHECK_key_zero_and_no_as_text(tmp_path):
+    cl = [dict(SPEC["classes"][0], key=0), dict(SPEC["classes"][1], key=1)]
+    r = go(tmp_path, only(classes=cl), members=[dict(m, **{"class": "ab".index(m["class"])}) for m in T["members"]])
+    assert set(r["CLASSES"]["class"]) == {0, 1}
+    co = [dict(SPEC["coverage"]["columns"][0], counted="no"), dict(SPEC["coverage"]["columns"][1], counted="yes")]
+    assert go(tmp_path, cover(columns=co))["VALUES"].set_index(["item", "quantity"]).value["row one", "counted"] == "7/12"
+
+
+def test_CHECK_class_without_measured_individual_is_not_judged(tmp_path, capsys):
+    r = go(tmp_path, only(), cells=[dict(copy_id="c1", individual="i5", share_found=.1, dosage=.1)])
+    assert pd.isna(r["VALUES"].set_index("quantity").value["low most often in one class"])
+    assert r["CLASSES"].low.sum() == 1
+
+
+def test_CHECK_empty_is_not_zero(tmp_path):
+    cov = [dict(c, part="", whole="", sum="") if c["row"] == "r2" else c for c in T["cov"]]
+    v = go(tmp_path, cover(), cov=cov)["VALUES"].set_index(["item", "quantity"]).value
+    assert pd.isna(v["row two", "part / whole"]) and pd.isna(v["row two", "sum"]) and v["row one", "part / whole"] == "4/36"
+    with pytest.raises(SystemExit) as e:
+        go(tmp_path, cover(), cov=[dict(c, part="") if c["row"] == "r2" else c for c in T["cov"]])
+    assert "part or whole is empty" in str(e.value)
+
+
+@pytest.mark.parametrize("units", [(330, 1, 1, 2), (1, 1, 1, 400)])
+def test_CHECK_squares_of_one_column_never_under_another(tmp_path, units, monkeypatch):
+    from kweave_measure import ports_classstate as K
+    got = []
+    monkeypatch.setattr(K, "squares", lambda p, S, *a, **k: got.append(S))
+    ks = ["k%d" % i for i in range(4)]
+    col = ["#8fbfe3", "#1f4e8c", "#aa3377", "#228833"]
+    go(tmp_path, dict(coverage=dict(table="cov.tsv", rows=[dict(key="r1", text="row")], columns=[dict(key=k, text=k, colour=c) for k, c in zip(ks, col)])), cov=[dict(row="r1", column=k, units=u, part=1, whole=1, sum=1) for k, u in zip(ks, units)])
+    box = {c: (min(s[0] for s in got[0] if s[3] == c), max(s[0] + s[2] for s in got[0] if s[3] == c)) for c in col}
+    b = [box[c] for c in col]
+    assert all(x[1] < y[0] for x, y in zip(b, b[1:])) and b[-1][1] <= 142.5              # left of the bars
+
+
+def test_CHECK_what_is_not_drawn_is_told(tmp_path, capsys):
+    go(tmp_path, only(), cells=T["cells"] + [dict(copy_id="zz", individual="i1", share_found=1, dosage=1)], regions=T["regions"] + [dict(region="R9", contig="chr1", start0=1, end=9, contig_length=100000, text="")],
+       members=T["members"] + [dict(region="R2", individual="i7", **{"class": ""})])
+    t = capsys.readouterr().out
+    for w in ("1 cells of a copy that is not in copies", "1 regions without a listed copy", "1 copies outside their region", "1 cells of individuals without a class"):
+        assert w in t

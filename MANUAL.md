@@ -763,10 +763,11 @@ for example the karyotype of an inversion; the page never infers it.
 - States: one row per copy, one square per individual, grouped by its class in the region of the copy. The state follows the rule
   of 17.6 (`min_found`, `low_dosage`) or the given column `state`. `n` counts the individuals with a measured cell (found, low, unclear);
   a cell that is not measured is an open square and is not in `n`. An individual without a class in the region is left out and counted in the message.
-- The sentence counts in which class each copy is low most often. A tie counts for no class. It is a description, not a test.
+- The sentence counts in which class each copy is low most often. A tie counts for no class; a copy without a measured individual in some class is not judged. It is a description, not a test.
 - `q` is given, never computed. Individuals of one family are not independent, so a test must permute inside families.
-- Coverage (optional): one square per unit, rows and columns are two classifications of the units. Every row and column pair must be in the table; 0 is written as 0.
+- Coverage (optional): one square per unit, rows and columns are two classifications of the units. Every row and column pair must be in the table; 0 is written as 0. An empty `part`, `whole` or `sum` is printed as a dash. One row can be marked.
+- What is given but not drawn (copies outside the region, regions or clusters without a listed copy, cells of unknown copies) is told in the message.
 - Outputs: png, pdf, `_VALUES.tsv`, `_CELLS.tsv` (every square), `_CLASSES.tsv` (low, measured, not measured per copy and class).
 
 Compared with Extended Data Fig. 3 of MS2B (COMPUTED, 29 Dec 2026): 840 of 840 states, 42 of 42 class counts, 14 of 14 q values,
-89 of 89 copy positions and 42 of 42 numbers of the coverage panel are equal.
+89 of 89 copy positions and 42 of 42 numbers of the coverage panel are equal. Independent check 29 Dec 2026: 1,027 values confirmed; faults on other inputs corrected.

@@ -9,7 +9,7 @@ SPEC (JSON; paths relative to the spec)
   copies      TSV: copy_id, cluster, contig, start0, end, region [, label, id, family, cluster_text, listed (yes / no), readable (yes / no), q]
               listed = no: the copy is only a tick on the map of its region
   regions     TSV: region, contig, start0, end, contig_length [, text]
-  members     TSV: region, individual, class. An individual without a class in a region is left out there and counted
+  members     TSV: region, individual, class. An individual without a row or with an empty class in a region is left out there and counted
   cells       TSV: copy_id, individual, share_found, dosage [, state]
   min_found, low_dosage   limits of the rule (0.2, 0.35)
   coverage    {title, note, table, rows [{key, text, mark}], columns [{key, text, colour, counted}], unit_word, counted_text, part_text, sum_text}
@@ -61,18 +61,40 @@ def two_lines(p, x, y, s, room, **k):
         p.fit(x, y + d, " ".join(part), room, **k)
 
 
+def flag(v, what):
+    """yes / no of the spec: true, false, yes, no, 1, 0"""
+    t = str("" if v is None else v).strip().lower()
+    if t not in ("", "yes", "no", "true", "false", "1", "0"):
+        sys.exit(f"spec: {what}: yes or no expected, not {v}")
+    return t in ("yes", "true", "1")
+
+
+def limit(S, k, default):
+    try:
+        v = float(S.get(k, default))
+    except (TypeError, ValueError):
+        v = math.nan
+    if not math.isfinite(v):
+        sys.exit(f"spec: {k} is not a number: {S.get(k)}")
+    return v
+
+
 def keyed(rows, what, need):
-    from matplotlib.colors import is_color_like
-    if not isinstance(rows, list) or not rows:
-        sys.exit(f"spec: {what} is missing")
+    from matplotlib.colors import is_color_like, to_hex
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+        sys.exit(f"spec: {what} is missing or is no list of entries")
     for r in rows:
+        if r.get("key") is not None:
+            r["key"] = str(r["key"])
         for k in need:
-            if not r.get(k):
+            if r.get(k) in (None, ""):
                 sys.exit(f"spec: an entry of {what} has no {k}")
         if "colour" in need and not is_color_like(r["colour"]):
             sys.exit(f"spec: {what} {r['key']}: {r['colour']} is not a colour")
     if len({r["key"] for r in rows}) != len(rows):
         sys.exit(f"spec: a key of {what} stands twice")
+    if "colour" in need and len({to_hex(r["colour"]) for r in rows} | {"#ffffff"}) <= len(rows):
+        sys.exit(f"spec: {what}: every entry needs a colour of its own, and white cannot be seen")
     return rows
 
 
@@ -92,7 +114,7 @@ def load_states(S, rd):
     CL = keyed(S.get("classes"), "classes", ("key", "text", "colour"))
     if not 2 <= len(CL) <= 4:
         sys.exit(f"spec: 2 to 4 classes, given {len(CL)}")
-    mf, ld = float(S.get("min_found", .2)), float(S.get("low_dosage", .35))
+    mf, ld = limit(S, "min_found", .2), limit(S, "low_dosage", .35)
     if not 0 < mf <= 1 or ld <= 0:
         sys.exit("spec: min_found must lie between 0 and 1, low_dosage above 0")
     C, R, M, P = (rd(S.get(k), k) for k in ("copies", "regions", "members", "cells"))
@@ -115,6 +137,7 @@ def load_states(S, rd):
         sys.exit(f"copies: {bad[0]} lies on another contig than its region")
     if C.groupby("cluster").region.nunique().max() > 1:
         sys.exit("copies: a cluster stands in two regions")
+    M = M[M["class"] != ""]
     if set(M["class"]) - {c["key"] for c in CL}:
         sys.exit(f"members: class {sorted(set(M['class']) - {c['key'] for c in CL})[0]} is not in the spec")
     C["listed"] = [x is not False for x in yes(C.listed, "copies listed")] if "listed" in C else True
@@ -133,6 +156,9 @@ def load_states(S, rd):
     if set(L.region) - set(M.region):
         sys.exit(f"members: no individual for region {sorted(set(L.region) - set(M.region))[0]}")
     once(L, ["copy_id"], "copies")
+    told = {"cells of a copy that is not in copies": int((~P.copy_id.isin(C.copy_id)).sum()), "clusters without a listed copy, not drawn": int((~C.groupby("cluster").listed.any()).sum()),
+            "regions without a listed copy, not drawn": len(set(R.index) - set(L.region)),
+            "copies outside their region, not on its map": sum(b <= R.start0[r] or a >= R.end[r] for a, b, r in zip(C.start0, C.end, C.region))}
     P = P[P.copy_id.isin(L.copy_id)].copy()
     P["share_found"], P["dosage"] = number(P.share_found, "cells share_found"), number(P.dosage, "cells dosage")
     if (P.share_found > 1).any():
@@ -146,7 +172,7 @@ def load_states(S, rd):
          for c in L.copy_id for k in CL for g in (D[(D.copy_id == c) & (D["class"] == k["key"])],)]
     N = pd.DataFrame(n)
     N["share_low"] = np.where(N.measured > 0, N.low / N.measured.where(N.measured > 0), np.nan)
-    return CL, C, R, D, N, left
+    return CL, C, R, D, N, left, told
 
 
 def load_coverage(V, rd):
@@ -168,6 +194,8 @@ def load_coverage(V, rd):
         sys.exit(f"coverage table: {' / '.join((miss or more)[0])} " + ("has no number of units; write 0 when there is none" if miss else "is not in the spec"))
     if ("part" in T) != ("whole" in T) or "part" in T and (T.part > T.whole).any():
         sys.exit("coverage: part and whole belong together, and part cannot be above whole")
+    if "part" in T and (T.part.isna() != T.whole.isna()).any():
+        sys.exit("coverage: part or whole is empty where the other one is given; write 0 when it is 0")
     return RW, CO, T
 
 
@@ -177,9 +205,11 @@ def draw_coverage(p, V, RW, CO, T, y0, letter):
     tot = int(T.units.sum())
     if not tot:
         sys.exit("coverage: no unit")
-    cnt, mk = [c["key"] for c in CO if c.get("counted")], [r for r in RW if r.get("mark")]
+    cnt, mk = [c["key"] for c in CO if flag(c.get("counted"), "counted")], [r for r in RW if flag(r.get("mark"), "mark")]
     read = []
-    for r in mk[:1]:
+    if len(mk) > 1:
+        sys.exit("spec: only one coverage row can be marked: one sentence stands above the panel")
+    for r in mk:
         n = int(sum(T.units[r["key"], c["key"]] for c in CO))
         k = int(sum(T.units[r["key"], c] for c in cnt))
         if cnt and n:
@@ -192,7 +222,9 @@ def draw_coverage(p, V, RW, CO, T, y0, letter):
     deep = 4
     while True:
         cols = [max(1, math.ceil(max(T.units[r["key"], c["key"]] for r in RW) / deep)) for c in CO]
-        pitch = min(1.42, (XR - XL - 5.0 * len(CO)) / sum(cols))
+        pitch = 1.42
+        while pitch >= .5 and sum(max(n * pitch, 14.0) + 3.0 for n in cols) > XR + 3 - XL:
+            pitch -= .02
         if pitch >= .75 or deep >= 12:
             break
         deep += 1
@@ -202,9 +234,6 @@ def draw_coverage(p, V, RW, CO, T, y0, letter):
     for n in cols:
         X.append(x)
         x += max(n * pitch, 14.0) + 3.0
-    if x > XR + 3:
-        k = (XR + 3 - XL) / (x - XL)
-        X = [XL + (v - XL) * k for v in X]
     y = y0 + 11.4
     p.text(XL - 4.5, y, word, z=5.8, ha="right", fontweight="bold")
     for i, (c, v) in enumerate(zip(CO, X)):
@@ -221,7 +250,7 @@ def draw_coverage(p, V, RW, CO, T, y0, letter):
     for r in RW:
         g = [int(T.units[r["key"], c["key"]]) for c in CO]
         lines = max(1, min(deep, max(g)))
-        h, b = 3.0 + lines * pitch, "bold" if r.get("mark") else "normal"
+        h, b = 3.0 + lines * pitch, "bold" if r in mk else "normal"
         ym = y + 1.6 + (h - 1.6) / 2 if max(g) else y + 1.4
         two_lines(p, XL - 12.5 - 34, ym, r["text"], 34, z=5.8, fontweight=b)
         p.text(XL - 4.5, ym, f"{sum(g):,}", z=6, ha="right", fontweight="bold")
@@ -236,17 +265,19 @@ def draw_coverage(p, V, RW, CO, T, y0, letter):
             for i in range(n):
                 sq.append((v + (i // deep) * pitch, y + 2.7 + (i % deep) * pitch, pitch * .88, c["colour"]))
         if bars:
+            none = T.whole.loc[r["key"]].isna().all()                                          # no value at all: a dash, never 0
             a, w = (int(T[k].loc[r["key"]].sum()) for k in ("part", "whole"))
             z = 9.0 / big if big else 0
             p.rect(xb, ym - 1.3, w * z, 2.6, pale(CO[-1]["colour"]), zorder=2)
             p.rect(xb, ym - 1.3, a * z, 2.6, CO[-1]["colour"], zorder=3)
-            p.text(xb + w * z + .7, ym, f"{a:,}/{w:,}" if w else "0", INK if w else GREY, 5.5)
-            p.add(letter, r["text"], V.get("part_text") or "part / whole", f"{a}/{w}", "coverage")
+            p.text(xb + w * z + .7, ym, "\u2013" if none else f"{a:,}/{w:,}" if w else "0", INK if w else GREY, 5.5)
+            p.add(letter, r["text"], V.get("part_text") or "part / whole", "" if none else f"{a}/{w}", "coverage")
         if sums:
+            none = T["sum"].loc[r["key"]].isna().all()
             a = int(T["sum"].loc[r["key"]].sum())
             p.rect(xs, ym - 1.3, 9.0 * a / top if top else 0, 2.6, "#4f7fb5", zorder=2)
-            p.text(xs + (9.0 * a / top if top else 0) + .7, ym, f"{a:,}", INK if a else GREY, 5.5)
-            p.add(letter, r["text"], V.get("sum_text") or "sum", a, "coverage")
+            p.text(xs + (9.0 * a / top if top else 0) + .7, ym, "\u2013" if none else f"{a:,}", INK if a else GREY, 5.5)
+            p.add(letter, r["text"], V.get("sum_text") or "sum", "" if none else a, "coverage")
         y += h + 1.5
     squares(p, sq)
     p.line([XL - 14, XR - 2], [y - .5] * 2, LINE, .4)
@@ -265,8 +296,11 @@ def draw_states(p, S, CL, C, R, D, N, y0, letter):
     K = [c["key"] for c in CL]
     Q = {c: N[N.copy_id == c].set_index("class") for c in L.copy_id}
     # in which class is a copy low most often? only one class with the highest share counts
-    lead = {}
+    lead, judged = {}, [c for c in L.copy_id if (Q[c].measured > 0).all()]                      # a class without a measured individual cannot be compared
     for c in L.copy_id:
+        if c not in judged:
+            lead[c] = None
+            continue
         s = Q[c].share_low
         m = s.max()
         lead[c] = s.idxmax() if m > 0 and (s == m).sum() == 1 else None
@@ -274,9 +308,11 @@ def draw_states(p, S, CL, C, R, D, N, y0, letter):
     best = sorted((k for k in K if cnt[k]), key=lambda k: -cnt[k])
     tx = {c["key"]: c["text"] for c in CL}
     col = {c["key"]: c["colour"] for c in CL}
-    read = "Low most often in: " + ", ".join(f"{tx[k]} ({cnt[k]} of {len(L)} copies)" for k in best) + "." if best else "No copy is low more often in one class."
+    read = "Low most often in: " + ", ".join(f"{tx[k]} ({cnt[k]} of {len(judged)} cop{'y' if len(judged) == 1 else 'ies'})" for k in best) + "." if best else "No copy is low more often in one class." if judged else f"No copy was measured in every {cw}."
+    if judged and len(judged) < len(L):
+        read += f" Not judged: {len(L) - len(judged)} without a measured {one} in some {cw}."
     ti = (S.get("titles") or {}).get("states") or f"Low copies by {cw}"
-    p.head(1, y0, letter, ti, f"one square, one {one}; full colour, the copy is low in it; pale, not low" + ("; open, not measured" if (N.not_measured > 0).any() else ""), read, 180)
+    p.head(1, y0, letter, ti, f"one square, one {one}; full colour, the copy is low in it; pale, not low" + ("; open, not measured or not readable" if (N.not_measured > 0).any() else ""), read, 180)
     p.add(letter, "all copies", "low most often in one class", "; ".join(f"{tx[k]} {cnt[k]}" for k in best), "cells")
     xr, wr, xl, x0, xs, ws, xq = 34.5, 27.0, 64.0, 96.0, 163.0, 11.5, 182.3
     hasq = L.q.notna().any()
@@ -384,8 +420,13 @@ def _add(sub, report_args):
 
 def cmd(a):
     base = os.path.dirname(os.path.abspath(a.spec))
-    with open(a.spec, encoding="utf-8-sig") as fh:
-        S = json.load(fh)
+    try:
+        with open(a.spec, encoding="utf-8-sig") as fh:
+            S = json.load(fh)
+    except (OSError, ValueError) as e:
+        sys.exit(f"spec: cannot be read ({e})")
+    if not isinstance(S, dict) or not isinstance(S.get("coverage") or {}, dict) or not isinstance(S.get("titles") or {}, dict):
+        sys.exit("spec: not a set of fields")
 
     def rd(f, what):
         if not f or not os.path.isfile(os.path.join(base, f)):
@@ -417,7 +458,7 @@ def cmd(a):
         w(D[["copy_id", "region", "individual", "class", "share_found", "dosage", "state"]].round(6), "_CELLS.tsv")
         w(N.round(6), "_CLASSES.tsv")
         s = D.state.value_counts()
-        m += f", _CELLS.tsv, _CLASSES.tsv; {N.copy_id.nunique()} copies, " + ", ".join(f"{k} {s[k]:,}" for k in STATES if k in s) + (f"; {left:,} cells of individuals without a class not used" if left else "")
+        m += f", _CELLS.tsv, _CLASSES.tsv; {N.copy_id.nunique()} copies, " + ", ".join(f"{k} {s[k]:,}" for k in STATES if k in s) + (f"; {left:,} cells of individuals without a class not used" if left else "") + "".join(f"; {v:,} {k}" for k, v in st[6].items() if v)
     print(m + f"; text problems {len(bad)}")
     for b in bad[:10]:
         print("  text", *b, sep=" | ")
