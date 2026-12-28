@@ -10,6 +10,7 @@ of the sync tool are written in this repository; every other file under `lanes/`
 - Changed against the lane: the word-miss mixture is fitted from two starts and the better fit is kept (the lane start alone can
   stop at a fit without a one-haplotype class; `mix_loglik_gain_over_first_start`); planted controls of the region pattern run by
   default with a pass rule; a sample without a declared family is its own family; missing cells have the state NOT_ASSESSED.
+- `measure variable-copies` (MANUAL 17.4), new method, not a port: rank of copies and clusters by the variation of their dosage among samples.
 - Not ported: structural-variant evidence (B3), simulation of paralogue read competition (C1), mechanism assignment (CopyWeave).
 
 ## 2026-12-18: branch `feat/wl142-ports-2026-12-18` (from `feat/wl142-cram-gate-2026-12-18` e5d0838; not released, not pushed)

@@ -602,6 +602,7 @@ equivalents relative to the reference, never copy numbers.
 | `depth-dosage` | depth (sample, setting, interval_id, depth), intervals | depth dosage per individual and MAPQ setting side by side; strict / permissive flag; SV lookup | WL04 K6 |
 | `cohort-audit` | estimates (sample, setting, estimate) + `--primary` | agreement between settings (Spearman, Pearson, ICC(A,1) / ICC(C,1)), Bland-Altman against the primary, 1D mixtures k 1-3 with BIC, bootstrap membership, persistence over settings, NEG- / POS- calibration of the BIC choice | WL38 / L31 |
 | `low-call` | targets + marker words + control words (or a cell table) | how often the low-call rule fires without a loss, and what each low call looks like (17.3) |
+| `variable-copies` | targets + dosage (long or wide) [, families] | which copies and clusters differ most among the samples, beyond the single-copy controls, and do the differences follow families (17.4) |
 | `pav` | regions (unit, sample, region, num, den [, setting]) [, control words, NEG- words] | presence / absence states (supported presence / supported absence / ambiguous / insufficient markers); false-absence calibration on each sample's own control words (`--state-rule pav` or `kw01`) | WL38 / L31, L130 |
 | `copy-words` | incidence (word, copy), counts (sample, word, count, expected) | per copy x individual: copy-specific and shared words apart, share found, dosage, FOUND / LOW_SIGNAL / NOT_FOUND / NOT_TESTABLE | WL73 |
 | `array-controls` | word occurrences, context words, mask counts, marker counts (each optional) | C21 context separability, C22 off-locus mask, C23 mask check, C24 saturation; a control without its input is NOT_RUN | WL01 (k-mer side) |
@@ -676,3 +677,22 @@ Read before use:
   have no calibrated expectation, however small their P value.
 - **Families.** A sample without a declared family is a family of its own; undeclared samples are never pooled.
 - **Not covered.** Read competition between near-identical copies and structural-variant evidence are not modelled here.
+
+### 17.4 `variable-copies`: which copies differ most among the samples? [EXPERIMENTAL]
+
+    python nkmer_cli.py measure variable-copies --targets targets.tsv --dosage dosage.tsv --wide --groups families.tsv --out variable
+
+`targets.tsv`: `target`, `readable`, `single_copy_control`, `words` [, `cluster`; further columns are carried along]. At least 40 usable single-copy
+controls. `families.tsv`: `sample`, `family` [, `block`]. Outputs: `COPIES_RANKED.tsv`, `CLUSTERS_RANKED.tsv`, `TWO_STATE_COPIES_BY_SAMPLE.tsv` (which sample is
+low, intermediate or present), `CONTROL_BACKGROUND.tsv` (how often the controls show the same signs).
+
+| Grade | Meaning |
+|---|---|
+| 1 | at least `--min-minor` samples low and as many present, and sibs resemble each other |
+| 2 | two states, families not shown |
+| 3 | graded differences that follow families |
+| 4 | spread above the controls only |
+| 5 | no difference shown |
+
+A difference counts only when at least `--min-minor` samples carry it. **Low = the copy's own words are rare in that sample: a missing copy or a diverged one,
+not decided here.** Families sequenced as batches would look like inheritance. A two-state copy can be scored; it says nothing about a trait.
