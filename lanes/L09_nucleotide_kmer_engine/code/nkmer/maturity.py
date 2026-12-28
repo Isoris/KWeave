@@ -154,7 +154,7 @@ MATURITY = {
                                  "(lane NEG-: 13 % at P <= 0.05); no independent check of the port"),
     "feature:measure_variable_copies": ("feature", EXPERIMENTAL, "new method, not a port (28 Dec 2026): planted two-state, graded and noise copies "
                                         "(tests/test_variable_copies.py); single-copy controls run through the same signs and are reported beside them; "
-                                        "no independent check"),
+                                        "independent check 28 Dec 2026: arithmetic confirmed; faults of the two-state and family rules corrected, one regression test each; the corrected version was not checked a second time"),
     "feature:measure_passport": ("feature", EXPERIMENTAL, "port of WL57 KW03 / KW07 passport and gate status"),
     "feature:measure_evidence": ("feature", EXPERIMENTAL, "port of WL58 phase A evidence (lane tests pass)"),
     "feature:measure_sufficiency": ("feature", EXPERIMENTAL, "port of WL58 B3.3 empirical sufficiency (lane tests pass); parity not run"),

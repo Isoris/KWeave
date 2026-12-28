@@ -11,6 +11,9 @@ of the sync tool are written in this repository; every other file under `lanes/`
   stop at a fit without a one-haplotype class; `mix_loglik_gain_over_first_start`); planted controls of the region pattern run by
   default with a pass rule; a sample without a declared family is its own family; missing cells have the state NOT_ASSESSED.
 - `measure variable-copies` (MANUAL 17.4), new method, not a port: rank of copies and clusters by the variation of their dosage among samples.
+  Corrected after the independent check (28 Dec 2026): two states need separate dosage levels, not only low and high samples; the family grade uses the P inside
+  the declared blocks and must exceed the controls; controls and targets are scaled alike; a missing copy gives no cluster sum for that sample; `1.0` is read as yes,
+  other text is refused; a `#` inside a field no longer cuts the row (also `low-call`); a column twice is refused.
 - Not ported: structural-variant evidence (B3), simulation of paralogue read competition (C1), mechanism assignment (CopyWeave).
 
 ## 2026-12-18: branch `feat/wl142-ports-2026-12-18` (from `feat/wl142-cram-gate-2026-12-18` e5d0838; not released, not pushed)

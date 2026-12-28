@@ -688,11 +688,19 @@ low, intermediate or present), `CONTROL_BACKGROUND.tsv` (how often the controls 
 
 | Grade | Meaning |
 |---|---|
-| 1 | at least `--min-minor` samples low and as many present, and sibs resemble each other |
+| 1 | two states (rule below), and sibs resemble each other more than in 95 % of the controls |
 | 2 | two states, families not shown |
 | 3 | graded differences that follow families |
 | 4 | spread above the controls only |
 | 5 | no difference shown |
+
+**Two states** needs three things: at least `--min-minor` samples low and as many present; spread beyond the controls (P_excess <= `--fdr`); and separate
+dosage levels (none, one, two ... copies) that describe the samples better than one continuous distribution (BIC gain of 6 or more). `low_and_present` = the first
+condition alone: a graded copy can have it. On planted data (80 draws each, 60 samples) continuous noise of seven shapes passed in at most 1.3 %; true copy states passed in
+94 to 100 % when the scatter of one copy was 0.10, and in 40 % when it was 0.15. **A noisy copy with real states can be missed.**
+
+**Families.** With a column `block` the labels are permuted inside the blocks and the grade uses that P. The controls can follow families too, so the share of variance
+must also exceed the 95 % limit of the controls. The controls lie near dosage 1: that none of them has two states shows little about copies with a lower dosage.
 
 A difference counts only when at least `--min-minor` samples carry it. **Low = the copy's own words are rare in that sample: a missing copy or a diverged one,
 not decided here.** Families sequenced as batches would look like inheritance. A two-state copy can be scored; it says nothing about a trait.

@@ -14,7 +14,16 @@ EXPERIMENTAL = "[EXPERIMENTAL]"
 
 
 def _tsv(p, **k):
-    return pd.read_csv(p, sep="\t", comment="#", **k)
+    """lines that START with # are comments; a # inside a field is text"""
+    import gzip
+    import io
+    with (gzip.open if str(p).endswith(".gz") else open)(p, "rt", encoding="utf-8-sig", newline="") as fh:
+        text = io.StringIO("".join(x for x in fh if not x.startswith("#")))
+    head = text.readline().rstrip("\r\n").split("\t")
+    if len(set(head)) != len(head):
+        sys.exit(f"{p}: column name twice: {next(c for c in head if head.count(c) > 1)}")
+    text.seek(0)
+    return pd.read_csv(text, sep="\t", **k)
 
 
 def _need(t, cols, what):
