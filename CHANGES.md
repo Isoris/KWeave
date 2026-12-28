@@ -4,6 +4,14 @@ Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_l
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.
 
+## 2026-12-28: branch `feat/wl142-ports2-2026-12-28` (not released, not pushed)
+
+`measure low-call` (MANUAL 17.3): port of the WL174 calibration steps marked MEASURED (A1, A3 to A5, A7, A8, B1, B1b, B2, B2c, C3 to C5).
+- Changed against the lane: the word-miss mixture is fitted from two starts and the better fit is kept (the lane start alone can
+  stop at a fit without a one-haplotype class; `mix_loglik_gain_over_first_start`); planted controls of the region pattern run by
+  default with a pass rule; a sample without a declared family is its own family; missing cells have the state NOT_ASSESSED.
+- Not ported: structural-variant evidence (B3), simulation of paralogue read competition (C1), mechanism assignment (CopyWeave).
+
 ## 2026-12-18: branch `feat/wl142-ports-2026-12-18` (from `feat/wl142-cram-gate-2026-12-18` e5d0838; not released, not pushed)
 
 WL142 item MS25: lane analyses ported into KWeave, controls on by default, the fixes of the WL142 verify round.

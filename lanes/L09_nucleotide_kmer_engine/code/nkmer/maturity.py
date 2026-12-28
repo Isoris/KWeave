@@ -149,6 +149,9 @@ MATURITY = {
                                  "release policy: NOT FOR RELEASE without a calibration of record"),
     "feature:measure_calibrate": ("feature", EXPERIMENTAL, "port of WL57 KW02 as a command on the user's own control counts; the lane has no "
                                   "calibration of record; KWeave ships none"),
+    "feature:measure_low_call": ("feature", EXPERIMENTAL, "port of the WL174 low-call calibration steps marked MEASURED: planted tests and parity with the "
+                                 "stored lane tables (tests/test_wl174_lowcall.py); the region-pattern null is too liberal on proportional reductions "
+                                 "(lane NEG-: 13 % at P <= 0.05); no independent check of the port"),
     "feature:measure_passport": ("feature", EXPERIMENTAL, "port of WL57 KW03 / KW07 passport and gate status"),
     "feature:measure_evidence": ("feature", EXPERIMENTAL, "port of WL58 phase A evidence (lane tests pass)"),
     "feature:measure_sufficiency": ("feature", EXPERIMENTAL, "port of WL58 B3.3 empirical sufficiency (lane tests pass); parity not run"),

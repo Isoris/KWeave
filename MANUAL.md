@@ -601,6 +601,7 @@ equivalents relative to the reference, never copy numbers.
 | `relationships` | dosage (sample, unit, dosage, state), groups with two groups [, train, layers, gate] | containment with permutation null, profiles, composition, held-out classifier, leakage, leave-outs | WL59 |
 | `depth-dosage` | depth (sample, setting, interval_id, depth), intervals | depth dosage per individual and MAPQ setting side by side; strict / permissive flag; SV lookup | WL04 K6 |
 | `cohort-audit` | estimates (sample, setting, estimate) + `--primary` | agreement between settings (Spearman, Pearson, ICC(A,1) / ICC(C,1)), Bland-Altman against the primary, 1D mixtures k 1-3 with BIC, bootstrap membership, persistence over settings, NEG- / POS- calibration of the BIC choice | WL38 / L31 |
+| `low-call` | targets + marker words + control words (or a cell table) | how often the low-call rule fires without a loss, and what each low call looks like (17.3) |
 | `pav` | regions (unit, sample, region, num, den [, setting]) [, control words, NEG- words] | presence / absence states (supported presence / supported absence / ambiguous / insufficient markers); false-absence calibration on each sample's own control words (`--state-rule pav` or `kw01`) | WL38 / L31, L130 |
 | `copy-words` | incidence (word, copy), counts (sample, word, count, expected) | per copy x individual: copy-specific and shared words apart, share found, dosage, FOUND / LOW_SIGNAL / NOT_FOUND / NOT_TESTABLE | WL73 |
 | `array-controls` | word occurrences, context words, mask counts, marker counts (each optional) | C21 context separability, C22 off-locus mask, C23 mask check, C24 saturation; a control without its input is NOT_RUN | WL01 (k-mer side) |
@@ -640,3 +641,38 @@ saturation table; `report --specific-level copy --shared-level cluster` writes c
   that lane is a ScanWeave analysis.
 - A TRIM cluster across 16 read / mapping settings (lane WL38 / L31): `cohort-audit --primary <setting>` and `pav`;
   parity not run.
+
+### 17.3 `low-call`: is a low call more than a technical miss? [EXPERIMENTAL]
+
+A low call is a declared rule on one target in one sample: share of its marker words found under `--found-cut` (0.2) and mean
+relative dosage under `--dosage-cut` (0.35). A word is found when its count is at least max(1, 0.1 x the count expected at its
+GC number). The rule is separate from the `result_state` rule. **A low call is not a deletion**; no table assigns a mechanism.
+
+    python nkmer_cli.py measure low-call --targets targets.tsv --words words.tsv --control-words control_words.tsv \
+        --groups families.tsv --alternatives alternatives.tsv --out low
+
+`targets.tsv`: `target`, `readable`, `single_copy_control`, and optionally `gc`, `contig`, `cluster`, `control_group` (id of a
+multicopy group with a stable copy number). `words.tsv`: `target`, `region`, `gc`, then one count column per sample.
+`control_words.tsv`: `gc`, then one count column per sample. Every layer whose input is given runs; the others are listed in
+`LAYERS.tsv` as `NOT_RUN` with the missing input.
+
+| Output | Question |
+|---|---|
+| `CELLS.tsv`, `LOW_CALLS.tsv` | state per target x sample; the two discordant quadrants keep their own state; one row per low call with all layers |
+| `SAMPLE_QC.tsv` | are the single-copy controls recovered in this sample? `COVERAGE_PROBLEM`, `GC_RESIDUAL`, `LOW_BURDEN_OUTLIER` |
+| `WORD_MISS.tsv` | how often is a present word missed? Mixture per sample: absent, on one haplotype, on both |
+| `EXPECTED_LOW.tsv`, `EXPECTED_LOW_BY_REGIONS.tsv` | probability of a low call without a loss, by read sampling alone and by whole regions drawn from the controls |
+| `THRESHOLD_REPORT.tsv` | both cuts swept over controls, pseudo-copies and real cells; a report, no pass rule |
+| `LOW_CALLS.tsv` pattern columns, `REGION_PATTERN_CONTROLS.tsv` | did all words go down together, or only some regions? Planted NEG- / POS+ controls on your own counts |
+| `LOW_CALLS.tsv` alternative columns | are words of a counterpart or other allele up in the same sample? |
+| `LOW_CALLS.tsv` inheritance columns, `INHERITANCE_CONTROLS.tsv` | do full sibs share the call more than sibs drawn inside the pedigree block? NEG-: permuted families |
+| `COLOWNESS.tsv` | locus effect or sample effect |
+| `CONTROL_COPY_RATE.tsv`, `CLUSTERS.tsv`, `CLUSTER_COHORT_TEST.tsv`, `PSEUDO_CLUSTERS.tsv` | how many clusters would hold a variable copy without any loss? |
+
+Read before use:
+- **Region pattern.** When a planted control does not pass, `LAYERS.tsv` and the column `pattern_controls` say so; read the states
+  as descriptive then. In the lane data 13 % of the proportional reductions had P <= 0.05 (nominal 5 %): the test is too liberal there.
+- **Support.** `INSUFFICIENT_CALIBRATION_SUPPORT {reason}` is a result. Clusters of a size without at least five control groups
+  have no calibrated expectation, however small their P value.
+- **Families.** A sample without a declared family is a family of its own; undeclared samples are never pooled.
+- **Not covered.** Read competition between near-identical copies and structural-variant evidence are not modelled here.
