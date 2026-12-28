@@ -51,6 +51,18 @@ def number(s, what):
     return v.astype(float)
 
 
+def rule(readable, share, dosage, min_found, low_dosage, given=None, what="--cells"):
+    """state of each cell from the two limits, or as given; a cell without a value is `not measured`, never low"""
+    ok = pd.Series(readable).astype(bool)
+    if given is not None:
+        s = pd.Series(given).fillna("").replace("", "not measured")
+        bad = sorted(set(s) - set(STATES))
+        if bad:
+            sys.exit(f"{what} state: {bad[0]} is none of {', '.join(STATES)}")
+        return np.where(~ok, "unreadable", s)
+    return np.select([~ok, share.isna(), share >= min_found, dosage < low_dosage, dosage.notna()], ["unreadable", "not measured", "found", "low", "unclear"], "not measured")
+
+
 def load(a):
     """-> cells (one row per copy and individual, complete), copies in genomic order, individuals in drawing order"""
     if not 0 < a.min_found <= 1 or a.low_dosage <= 0:
@@ -100,16 +112,7 @@ def load(a):
     X = pd.MultiIndex.from_product([C.copy_id, I.individual], names=["copy_id", "individual"])
     D = P.set_index(["copy_id", "individual"]).reindex(X).reset_index()
     rd = D.copy_id.map(dict(zip(C.copy_id, C.readable))).astype(bool)
-    got = D.share_found.notna()
-    rule = np.select([~rd, ~got, D.share_found >= a.min_found, D.dosage < a.low_dosage, D.dosage.notna()], ["unreadable", "not measured", "found", "low", "unclear"], "not measured")
-    if "state" in D:
-        s = D.state.fillna("").where(D.state.fillna("") != "", "not measured")
-        bad = sorted(set(s) - set(STATES))
-        if bad:
-            sys.exit(f"--cells state: {bad[0]} is none of {', '.join(STATES)}")
-        D["state"] = np.where(~rd, "unreadable", s)
-    else:
-        D["state"] = rule
+    D["state"] = rule(rd, D.share_found, D.dosage, a.min_found, a.low_dosage, D.state if "state" in D else None)
     if ((D.state == "found") & D.dosage.isna()).any():
         sys.exit("--cells: a copy that is found needs a dosage")
     if "kind" not in D:
