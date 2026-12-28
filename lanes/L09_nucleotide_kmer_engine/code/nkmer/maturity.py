@@ -155,6 +155,7 @@ MATURITY = {
     "feature:measure_variable_copies": ("feature", EXPERIMENTAL, "new method, not a port (28 Dec 2026): planted two-state, graded and noise copies "
                                         "(tests/test_variable_copies.py); single-copy controls run through the same signs and are reported beside them; "
                                         "independent check 28 Dec 2026: arithmetic confirmed; faults of the two-state and family rules corrected, one regression test each; the corrected version was not checked a second time"),
+    "feature:measure_copy_matrix_page": ("feature", EXPERIMENTAL, "planted cells with known states and refusals (tests/test_copy_matrix.py); all 1,740 cells of the original figure equal in share, dosage, state and colour"),
     "feature:measure_word_catalogue": ("feature", EXPERIMENTAL, "port of the ED9 marker-word catalogue of MS2B (28 Dec 2026): every count and level of a planted genome pair "
                                        "compared with plain string code (tests/test_word_catalogue.py); compared with the stored tables of the lane; independent check 29 Dec 2026, faults corrected"),
     "feature:measure_passport": ("feature", EXPERIMENTAL, "port of WL57 KW03 / KW07 passport and gate status"),

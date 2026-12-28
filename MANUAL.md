@@ -604,6 +604,7 @@ equivalents relative to the reference, never copy numbers.
 | `low-call` | targets + marker words + control words (or a cell table) | how often the low-call rule fires without a loss, and what each low call looks like (17.3) |
 | `variable-copies` | targets + dosage (long or wide) [, families] | which copies and clusters differ most among the samples, beyond the single-copy controls, and do the differences follow families (17.4) |
 | `word-catalogue`, `word-catalogue-page` | genomes, GFF3, gene table with groups | how many marker words each gene copy has, where in the gene, and how specific they are; figure page (17.5) |
+| `copy-matrix-page` | cells (copy, individual, share found, dosage), copies, individuals | figure page of one cluster: every copy in every individual, low calls marked, map of the copies, share of words found (17.6) |
 | `pav` | regions (unit, sample, region, num, den [, setting]) [, control words, NEG- words] | presence / absence states (supported presence / supported absence / ambiguous / insufficient markers); false-absence calibration on each sample's own control words (`--state-rule pav` or `kw01`) | WL38 / L31, L130 |
 | `copy-words` | incidence (word, copy), counts (sample, word, count, expected) | per copy x individual: copy-specific and shared words apart, share found, dosage, FOUND / LOW_SIGNAL / NOT_FOUND / NOT_TESTABLE | WL73 |
 | `array-controls` | word occurrences, context words, mask counts, marker counts (each optional) | C21 context separability, C22 off-locus mask, C23 mask check, C24 saturation; a control without its input is NOT_RUN | WL01 (k-mer side) |
@@ -731,3 +732,19 @@ A gene without a value in a group column is a group of its own.
 - **Page:** panels A to E from these tables; every number drawn is in `<out>_VALUES.tsv`.
 
 **Copy-specific means unique in the genomes given.** Other individuals are not tested: check a marker in more animals before use.
+
+### 17.6 `copy-matrix-page`: every copy of one cluster in every individual [EXPERIMENTAL]
+
+    python nkmer_cli.py measure copy-matrix-page --cells cells.tsv --copies copies.tsv --individuals individuals.tsv \
+        --track "intact=gene model intact" --kinds "no reads,unique reads,intermediate depth" --min-words 100 --out page
+
+One page shows one cluster on one contig (up to 60 copies and 150 individuals). It draws given values; it measures nothing.
+
+- `cells.tsv`: copy_id, individual, share_found (0 to 1), dosage; optional `state` and `kind`. Take it from `copy-words`.
+- `copies.tsv`: copy_id, contig, start0, end (0-based half-open); optional label, readable (yes / no), words, columns for `--track`.
+- `individuals.tsv`: individual; optional label, family, group, mark (yes / no), control_share. Families are kept together.
+
+State of a cell without a given one: found (share >= `--min-found`), low (share below it and dosage < `--low-dosage`), unclear
+(share below it, dosage not low), unreadable (the copy has too few words), not measured (no row). A cell that is not
+measured is left open and is never written as 0. Low means missing or diverged: the page cannot tell which. Dosage is not
+copy number. Outputs: png, pdf, `_VALUES.tsv` (every printed number), `_CELLS.tsv` (every drawn cell with state and colour).
