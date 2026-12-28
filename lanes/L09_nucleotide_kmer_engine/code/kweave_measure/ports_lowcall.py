@@ -14,15 +14,22 @@ EXPERIMENTAL = "[EXPERIMENTAL]"
 
 
 def _tsv(p, **k):
-    """lines that START with # are comments; a # inside a field is text"""
+    """lines that START with # are comments; a # inside a field is text. Quotes are text. A line with # that has the fields of a row is refused:
+    it may be a row whose id starts with #, or a row that was switched off"""
     import gzip
     import io
     with (gzip.open if str(p).endswith(".gz") else open)(p, "rt", encoding="utf-8-sig", newline="") as fh:
-        text = io.StringIO("".join(x for x in fh if not x.startswith("#")))
+        lines = list(fh)
+    text = io.StringIO("".join(x for x in lines if not x.startswith("#")))
     head = text.readline().rstrip("\r\n").split("\t")
+    below = lines[next((i for i, x in enumerate(lines) if not x.startswith("#")), len(lines)) + 1:]
+    row = next((x for x in below if x.startswith("#") and len(head) > 1 and x.count("\t") == len(head) - 1), None)
+    if row:
+        sys.exit(f"{p}: a row below the header starts with #: {row.split(chr(9))[0]}. Take it out, or give an id without # at its start")
     if len(set(head)) != len(head):
         sys.exit(f"{p}: column name twice: {next(c for c in head if head.count(c) > 1)}")
     text.seek(0)
+    k.setdefault("quoting", 3)
     return pd.read_csv(text, sep="\t", **k)
 
 

@@ -6,7 +6,8 @@ Drawing and one rule only. State of a cell, when --cells has no column `state`:
   found         share found >= --min-found
   low           share found < --min-found and dosage < --low-dosage
   unclear       share found < --min-found, dosage not low
-  not measured  no row, or no share, for this copy and individual. Never drawn or written as 0.
+  not measured  no row or no share for this copy and individual, or few words found and no dosage. Never drawn or written as 0;
+                an individual or a copy without a measured cell has no count, and stands in no denominator.
 Low is a missing or a diverged copy: the page cannot tell which. Dosage is not copy number."""
 from __future__ import annotations
 
@@ -65,7 +66,7 @@ def rule(readable, share, dosage, min_found, low_dosage, given=None, what="--cel
 
 def load(a):
     """-> cells (one row per copy and individual, complete), copies in genomic order, individuals in drawing order"""
-    if not 0 < a.min_found <= 1 or a.low_dosage <= 0:
+    if not 0 < a.min_found <= 1 or not 0 < a.low_dosage < float("inf"):
         sys.exit("--min-found must lie between 0 and 1, --low-dosage above 0")
     C, P, I = (_tsv(p, dtype=str, keep_default_na=False) for p in (a.copies, a.cells, a.individuals))
     _need(C, ["copy_id", "contig", "start0", "end"], "--copies")
@@ -144,11 +145,13 @@ def draw(D, C, I, a):
     nlow = low.groupby("copy_id").individual.nunique().reindex(C.copy_id).fillna(0).astype(int).to_numpy()
     seen = M[M.state != "unreadable"].groupby("copy_id").individual.nunique().reindex(C.copy_id).fillna(0).astype(int).to_numpy()
     flow = low.groupby("individual").copy_id.nunique().reindex(I.individual).fillna(0).astype(int).to_numpy()
+    wmeas = I.individual.isin(M[M.state != "unreadable"].individual).to_numpy()              # an individual without a measured cell has no count, not 0
     med = D[D.state.isin(["found", "low", "unclear"])].groupby("individual").dosage.median().reindex(I.individual).to_numpy()
     read = C.readable.to_numpy(bool)
-    CW = min(118 / n, 7.0)
+    need = min(12.0, .9 * max(flow.max(), 1)) + 3.5                            # room for the bars of low copies and their number
+    CW = min(118 / n, (180.5 - X0 - 3.2 - 7.3 * 1.75 - 2.5 - need) / n, 7.0)
+    every = int(np.ceil(2.7 / CW))                                             # copies are labelled one by one, or every 2nd, 3rd ...
     XE, xc = X0 + n * CW, lambda i: X0 + i * CW
-    lw_ = CW > 2.6                                                             # room for a label over every copy
     # A ------------------------------------------------------------------------------------------------ the copies
     lo, hi = C.start0.min(), C.end.max()
     name = a.title or f"Copies of the cluster on {C.contig[0]}"
@@ -157,12 +160,14 @@ def draw(D, C, I, a):
     yt = 15.0
     gx = lambda v: X0 + 1 + (v - lo) / (hi - lo) * (XE - X0 - 2)
     p.line([gx(lo), gx(hi)], [yt, yt], INK, .6)
+    p.add("A", "cluster", "first and last position (Mb)", f"{lo / 1e6:.2f}; {hi / 1e6:.2f}", "copies")
+    p.add("A", "cluster", f"readable copies low in at least one {who}; readable copies", f"{int(((nlow > 0) & read).sum())}; {int(read.sum())}", "cells")
     p.text(X0 - 1, yt, f"{lo / 1e6:.2f} Mb", GREY, 5.8, ha="right")
     p.text(XE + 1, yt, f"{hi / 1e6:.2f} Mb", GREY, 5.8)
     bars = C.words.notna().any()
     HB = 9.2 if bars else 0
     YB = yt + 5.6 + HB + (2.4 if bars else 0)
-    top = max(3.0, np.ceil(np.log10(max(C.words.max(), 1)) * 2) / 2) if bars else 0
+    top = max(3.0, np.ceil(np.log10(max(C.words.max(), a.min_words, 1)) * 2) / 2) if bars else 0
     lg = lambda v: max(np.log10(max(v, 1)), 0) / top * HB
     for i, r in enumerate(C.itertuples()):
         c, m, x = LOW if nlow[i] else BAR, gx((r.start0 + r.end) / 2), xc(i) + CW / 2
@@ -202,22 +207,24 @@ def draw(D, C, I, a):
     fam, grp = (I.family != "").any(), (I.group != "").any()
     y += 5.0
     by = " and ".join(x for x, k in ((a.group_word, grp), (a.family_word, fam)) if k)
-    both = int((flow > 0).sum())
+    both, nm = int((flow > 0).sum()), int(wmeas.sum())
+    p.add("B", "all", f"{a.individuals_word} with at least one low copy; {a.individuals_word} measured", f"{both}; {nm}", "cells")
     p.head(1, y, "B", f"Each copy in each {who}", f"one row per {who}" + (f", grouped by {by}" if by else "") + "; one column per copy, in genomic order",
-           f"{both} of {len(I)} {a.individuals_word} carry at least one low copy. Low = missing or diverged; the page cannot tell which.", 181)
+           f"{both} of {nm} {a.individuals_word}{'' if nm == len(I) else ' with a measured copy'} carry at least one low copy. Low = missing or diverged; the page cannot tell which.", 181)
     YM = y + 13.4
-    RH = min(2.4, max(.9, 118 / len(I)))
+    RH = min(2.4, max(.8, 118 / len(I)))
+    gap = min(.55, (143 - RH * len(I)) / max(1, I.groupby(["g", "f"]).ngroups))                 # many small families: narrower gaps, the page stays on one sheet
     names = RH >= 1.85
     yy, pos, box, gbox, prev = YM, [], [], {}, None
     for (g, f), m in I.groupby(["g", "f"], sort=True):
-        yy += 0 if prev is None else 1.15 if g != prev else .55
+        yy += 0 if prev is None else gap + .6 if g != prev else gap
         y0 = yy
         for _ in m.index:
             pos.append(yy)
             yy += RH
         G = I.group[m.index[0]]
         gbox.setdefault(G, [y0, yy])[1] = yy
-        box.append((I.family[m.index[0]], y0, yy, len(m), int((flow[m.index] > 0).sum())))
+        box.append((I.family[m.index[0]], y0, yy, int(wmeas[m.index].sum()), int((flow[m.index] > 0).sum())))
         prev = g
     YE, ypos = yy, dict(zip(I.individual, pos))
     col = {c: i for i, c in enumerate(C.copy_id)}
@@ -238,14 +245,14 @@ def draw(D, C, I, a):
         for i in range(1, n):
             p.line([xc(i)] * 2, [y0, y1], "white", min(.45, CW / 8), zorder=4)
         if names:
-            for s in range(1, k):
+            for s in range(1, round((y1 - y0) / RH)):
                 p.line([X0, XE], [y0 + s * RH] * 2, "white", .3, zorder=4)
         p.rect(X0, y0, XE - X0, y1 - y0, "none", ec=INK, lw=.4, zorder=7)
         if f and y1 - y0 > 1.7:
-            p.fit(fx, (y0 + y1) / 2, f"{f}  {nl} of {k} low", fx - (9 if grp else 1), z=5.6, ha="right")
+            p.fit(fx, (y0 + y1) / 2, f"{f}  {nl} of {k} low" if k else f"{f}  not measured", fx - (9 if grp else 1), z=5.6, ha="right")
             p.line([fx + .8] * 2, [y0 + .15, y1 - .15])
-        p.add("B", f or "all", f"{a.individuals_word} with a low copy", nl, "cells")
-        p.add("B", f or "all", a.individuals_word, k, "individuals")
+        p.add("B", f or "no family", f"{a.individuals_word} with a low copy", nl if k else "not measured", "cells")
+        p.add("B", f or "no family", f"{a.individuals_word} measured", k, "cells")
     if grp:
         for i, (g, (y0, y1)) in enumerate(gbox.items()):
             c = GROUPS[i % len(GROUPS)]
@@ -267,8 +274,10 @@ def draw(D, C, I, a):
             p.rect(XB, q + RH * .17, flow[i] * unit, RH * .66, LOW)
             if names:
                 p.text(XB + flow[i] * unit + .5, q + RH / 2 + .05, str(flow[i]), z=5.5)
+        elif not wmeas[i]:
+            p.line([XB + .6, XB + 1.6], [q + RH / 2] * 2, "#aab3b9", .5)
         p.add("B", r.individual, "median dosage of its readable copies", "not measured" if not np.isfinite(med[i]) else round(float(med[i]), 4), "cells")
-        p.add("B", r.individual, "low copies", int(flow[i]), "cells")
+        p.add("B", r.individual, "low copies", int(flow[i]) if wmeas[i] else "not measured", "cells")
     p.line([XN] * 2, [YM, YE])
     p.line([XB] * 2, [YM, YE])
     p.line([XN + KD] * 2, [YM, YE], INK, .4, ls=(0, (2, 2)))
@@ -276,16 +285,16 @@ def draw(D, C, I, a):
     p.text(XB, YM - 2.6, "low\ncopies", z=5.6, linespacing=1)
     p.text(XN, YE + 1.6, "0", GREY, 5.5, ha="center")
     p.text(XN + KD, YE + 1.6, "1", GREY, 5.5, ha="center")
-    small = max(5.5, min(5.8, CW * 1.5))
-    if lw_:
-        for i, r in enumerate(C.itertuples()):
+    small, say = max(5.5, min(5.8, CW * 1.5)), [r.readable and seen[i] > 0 for i, r in enumerate(C.itertuples())]
+    if True:
+        for i, r in list(enumerate(C.itertuples()))[::every]:
             k = dict(ha="center", fontweight="bold" if nlow[i] else "normal")
-            p.fit(xc(i) + CW / 2, YM - 1.5, r.label, CW, DARK if nlow[i] else INK, small, **k)
-            p.fit(xc(i) + CW / 2, YE + 1.6, str(nlow[i]) if r.readable else "\u2013", CW, DARK if nlow[i] else GREY, small, **k)
+            p.fit(xc(i) + CW / 2, YM - 1.5, r.label, CW * every, DARK if nlow[i] else INK, small, **k)
+            p.fit(xc(i) + CW / 2, YE + 1.6, str(nlow[i]) if say[i] else "\u2013", CW * every, DARK if nlow[i] else GREY, small, **k)
         p.text(X0 - 1, YM - 1.5, "copy", GREY, 5.8, ha="right")
         p.text(X0 - 1, YE + 1.6, f"{a.individuals_word} with a low call", GREY, 5.8, ha="right")
     for i, r in enumerate(C.itertuples()):
-        p.add("B", r.copy_id, f"{a.individuals_word} with a low call", int(nlow[i]) if r.readable else "unreadable", "cells")
+        p.add("B", r.copy_id, f"{a.individuals_word} with a low call", int(nlow[i]) if say[i] else "not measured" if r.readable else "unreadable", "cells")
         p.add("B", r.copy_id, f"{a.individuals_word} measured", int(seen[i]), "cells")
     x, yk = [6.0], [YE + 5.4]
 
@@ -315,16 +324,19 @@ def draw(D, C, I, a):
         key(2.8, "few words found, dosage not low", sw(UNCLEAR))
     if (~read).any():
         key(2.8, "unreadable copy", lambda u, v: hatch(p, u, v, 2.8, 1.8))
+    if every > 1:
+        key(0, f"every {every}{'nd' if every == 2 else 'rd' if every == 3 else 'th'} copy is labelled")
     if miss:
         key(2, "not measured", lambda u, v: p.line([u, u + 1.8], [v + .9] * 2, "#aab3b9", .6))
     if I.mark.any():
         key(1.2, a.mark_word, lambda u, v: p.ax.plot(u + .6, v + .9, marker="o", ms=1.6, mfc=INK, mew=0))
     # C ------------------------------------------------------------------------------------------------ share found
     y = yk[0] + 6.8
-    d = D[D.state.isin(["found", "low", "unclear"])]
+    d = D[D.state.isin(["found", "low", "unclear"]) & D.share_found.notna()]                 # a given state may come without a share
     under = int((d.share_found < a.min_found).sum())
     p.head(1, y, "C", f"Share of the {a.words_word} found", f"one dot per {who}, coloured as in B; black line, median" + ("; control, words of single-copy genes" if I.control_share.notna().any() else ""),
-           f"In {under:,} of {len(d):,} measured cells fewer than {100 * a.min_found:.0f}% of the words were found.", 181)
+           f"In {under:,} of {len(d):,} measured cells fewer than {100 * a.min_found:g}% of the words were found.", 181)
+    p.add("C", "all cells", "cells under the limit; cells with a share", f"{under}; {len(d)}", "cells")
     PT, PH = y + 10.5, 24.0
     fy = lambda v: PT + PH * (1 - v)
     rng, half = np.random.default_rng(1), CW * .33
@@ -345,10 +357,9 @@ def draw(D, C, I, a):
             p.ax.scatter(m + rng.uniform(-half, half, len(g)), fy(g.share_found.to_numpy()), s=2.6, c=list(g.colour), lw=.15, edgecolors="white", zorder=4)
             p.line([m - half * 1.2, m + half * 1.2], [fy(g.share_found.median())] * 2, INK, .9, zorder=5)
             p.add("C", r.copy_id, "median share found", round(float(g.share_found.median()), 4), "cells")
-        if lw_:
-            p.fit(m, fy(0) + 1.9, r.label, CW, DARK if nlow[i] else INK, small, ha="center", fontweight="bold" if nlow[i] else "normal")
-    if lw_:
-        p.text(X0 - 1, fy(0) + 1.9, "copy", GREY, 5.8, ha="right")
+        if i % every == 0:
+            p.fit(m, fy(0) + 1.9, r.label, CW * every, DARK if nlow[i] else INK, small, ha="center", fontweight="bold" if nlow[i] else "normal")
+    p.text(X0 - 1, fy(0) + 1.9, "copy", GREY, 5.8, ha="right")
     v = I.control_share.dropna()
     if len(v):
         m = XE + 5
@@ -363,11 +374,14 @@ def draw(D, C, I, a):
     p.text(xt, PT - 2, f"cells of {len(d):,}", GREY, 5.6)
     for u, w in zip(edges[:-1], edges[1:]):
         k = int(((d.share_found >= u) & (d.share_found < w)).sum())
-        t = f"< {100 * w:.0f}%" if u == 0 else f"\u2265 {100 * u:.0f}%" if w > 1 else f"{100 * u:.0f}\u2013{100 * w:.0f}%"
+        t = f"< {100 * w:g}%" if u == 0 else f"\u2265 {100 * u:g}%" if w > 1 else f"{100 * u:g}\u2013{100 * w:g}%"
         p.text(xt + 5, fy((u + min(w, 1)) / 2), f"{k:,}", z=5.8, ha="right", fontweight="bold")
         p.text(xt + 6, fy((u + min(w, 1)) / 2), t, GREY, 5.5)
         p.add("C", "all cells", "share found " + t, k, "cells")
     p.size(fy(0) + 5)
+    p.told = ([] if names else [f"rows of {RH:.1f} mm have no room for the names of the {a.individuals_word}"]) + ([f"{sum(1 for b in box if b[0] and b[2] - b[1] <= 1.7)} {a.family_word} names not printed, no room"] if any(b[0] and b[2] - b[1] <= 1.7 for b in box) else [])
+    if p.h > 247:
+        p.told.append(f"the page is {p.h:.0f} mm high, more than a sheet of 247 mm")
     D["x_mm"], D["y_mm"] = [xc(col[c]) + CW / 2 for c in D.copy_id], [ypos[s] + RH / 2 for s in D.individual]
     return p
 
@@ -415,6 +429,8 @@ def cmd(a):
     s = D.state.value_counts()
     print(f"written {a.out}.png, .pdf, _VALUES.tsv, _CELLS.tsv; {len(C)} copies, {len(I)} individuals; " + ", ".join(f"{k} {s[k]:,}" for k in STATES if k in s)
           + (f"; {left:,} rows of other copies not used" if left else "") + f"; text problems {len(bad)}")
+    for t in p.told:
+        print("  note |", t)
     for b in bad[:10]:
         print("  text", *b, sep=" | ")
 

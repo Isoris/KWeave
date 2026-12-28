@@ -16,6 +16,8 @@ of the sync tool are written in this repository; every other file under `lanes/`
   With one level per word the coarser levels move: in the clusters of MS2B one ancestral group +2.7 % and one cluster -5.8 % of the coding words, one orthogroup -25 % of the intron words; one copy is unchanged.
   Genes with only N are `no readable sequence`, not `not distinguishable`. The row `all features` of the lane is not written. Independent check 29 Dec 2026: faults corrected.
 - `measure copy-matrix-page` (MANUAL 17.6): port of the copy x individual page of paper MS2B (Extended Data Fig. 1) for any cluster. States come from two stated limits or from the table; not measured is its own state.
+  Independent check (29 Dec 2026): 1,740 cells and all printed numbers of the real page confirmed. Corrected for other inputs: an individual or copy without a measured cell has no count
+  (it was 0), quotes in ids, `$` in names, 60 copies and 150 small families fit, rows that start with # are refused (also in `low-call` and `word-catalogue`).
 - `measure class-state-page` (MANUAL 17.7): port of the page of low copies by inversion karyotype of paper MS2B (Extended Data Fig. 3) for any declared classes and regions; the rule of the states is shared with `copy-matrix-page`.
 - `measure variable-copies` (MANUAL 17.4), new method, not a port: rank of copies and clusters by the variation of their dosage among samples.
   Corrected after the independent check (28 Dec 2026): two states need separate dosage levels, not only low and high samples; the family grade uses the P inside

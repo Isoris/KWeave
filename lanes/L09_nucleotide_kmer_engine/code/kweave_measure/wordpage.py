@@ -77,7 +77,7 @@ class Page:
         self.ax.set_ylim(h, 0)
 
     def text(self, x, y, s, c=INK, z=6, **k):
-        t = self.ax.text(x, y, s, color=c, fontsize=z, **{**dict(ha="left", va="center"), **k})
+        t = self.ax.text(x, y, s, color=c, fontsize=z, **{**dict(ha="left", va="center", parse_math=False), **k})      # a $ in a name is a $
         self.t.append(t)
         return t
 

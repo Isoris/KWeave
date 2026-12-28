@@ -92,3 +92,46 @@ def _kind(tmp, d):
     go(tmp)
     d.to_csv(tmp / "cells.tsv", sep="\t", index=False)
     MC.main(["copy-matrix-page", "--cells", str(tmp / "cells.tsv"), "--copies", str(tmp / "copies.tsv"), "--individuals", str(tmp / "individuals.tsv"), "--kinds", "unique reads", "--out", str(tmp / "p2")])
+
+
+def test_POS_not_measured_is_never_a_zero_count(tmp_path, capsys):
+    """fault of the independent check of 29 Dec 2026"""
+    ind = [dict(r, family="F%d" % i) for i, r in enumerate(IND)]
+    c, v = go(tmp_path, cells=[("c1", "i0", .9, 1.0), ("c1", "i1", .1, .1), ("c1", "i2", .05, "")], ind=ind)
+    q = v[v.panel == "B"].set_index(["item", "quantity"]).value.astype(str).to_dict()
+    assert [q[i, "low copies"] for i in ("i0", "i1", "i2", "i3")] == ["0", "1", "not measured", "not measured"]
+    assert (q["F3", "individuals with a low copy"], q["F3", "individuals measured"]) == ("not measured", "0")
+    assert (q["c2", "individuals with a low call"], q["c1", "individuals with a low call"]) == ("not measured", "1")
+    assert q["all", "individuals with at least one low copy; individuals measured"] == "1; 2"
+
+
+def test_POS_quotes_hash_and_dollar(tmp_path, capsys):
+    cop = [dict(COP[0], copy_id='"a'), dict(COP[1], copy_id="b$1$\\_"), dict(COP[2], copy_id='c"', readable="yes")]
+    c, _ = go(tmp_path, cop=cop, cells=[('"a', "i0", .9, 1.0), ("b$1$\\_", "i0", .9, 1.0), ('c"', "i1", .9, 1.0)])
+    assert len(set(c.copy_id)) == 3 and "text problems 0" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as e:
+        go(tmp_path, cop=COP + [dict(COP[0], copy_id="#4", start0=20000, end=20100)])
+    assert "starts with #" in str(e.value)
+
+
+def test_POS_given_low_without_a_share(tmp_path):
+    _, v = go(tmp_path, cells=[("c1", "i0", .9, 1.0), ("c1", "i1", "", ""), ("c1", "i2", .1, .1)], state=["found", "low", "low"])
+    q = v[(v.panel == "C") & (v["item"] == "all cells")]
+    assert q[q.quantity.str.startswith("cells under")].value.iloc[0] == "1; 2"
+    assert q[q.quantity.str.startswith("share")].value.astype(int).sum() == 2
+
+
+def test_POS_the_stated_limits_fit(tmp_path, capsys):
+    cop = [dict(copy_id="c%02d" % i, contig="chr1", start0=1000 * i, end=1000 * i + 500, words=300) for i in range(60)]
+    ind = [dict(individual="i%03d" % i, family="F%d" % i) for i in range(150)]
+    go(tmp_path, "--min-words", "100000", "--min-found", ".125", cop=cop, ind=ind, cells=[(c["copy_id"], r["individual"], .1, .1) for c in cop for r in ind])
+    t = capsys.readouterr().out
+    assert "text problems 0" in t and "no room for the names" in t and "more than a sheet" not in t
+    v = pd.read_csv(tmp_path / "page_VALUES.tsv", sep="\t")
+    assert "share found < 12.5%" in set(v.quantity)
+
+
+def test_low_dosage_that_is_no_number_is_refused(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        go(tmp_path, "--low-dosage", "nan")
+    assert "--low-dosage" in str(e.value)

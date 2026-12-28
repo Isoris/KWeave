@@ -741,13 +741,16 @@ A gene without a value in a group column is a group of its own.
 
 One page shows one cluster on one contig (up to 60 copies and 150 individuals). It draws given values; it measures nothing.
 
-- `cells.tsv`: copy_id, individual, share_found (0 to 1), dosage; optional `state` and `kind`. Take it from `copy-words`.
+- `cells.tsv`: copy_id, individual, share_found (0 to 1), dosage; optional `state` and `kind`.
+  `copy-words` gives the numbers but not this form: it writes one row per word class with `copy`, `sample` and states of its own.
+  Take the rows of the copy-specific words, rename `copy` and `sample`, and leave its state column out.
 - `copies.tsv`: copy_id, contig, start0, end (0-based half-open); optional label, readable (yes / no), words, columns for `--track`.
 - `individuals.tsv`: individual; optional label, family, group, mark (yes / no), control_share. Families are kept together.
 
 State of a cell without a given one: found (share >= `--min-found`), low (share below it and dosage < `--low-dosage`), unclear
-(share below it, dosage not low), unreadable (the copy has too few words), not measured (no row). A cell that is not
-measured is left open and is never written as 0. Low means missing or diverged: the page cannot tell which. Dosage is not
+(share below it, dosage not low), unreadable (the copy has too few words), not measured (no row, no share, or a share below
+the limit without a dosage). A cell that is not measured is left open and is never written as 0; an individual or a copy
+without a measured cell gets no count and stands in no denominator. Low means missing or diverged: the page cannot tell which. Dosage is not
 copy number. Outputs: png, pdf, `_VALUES.tsv` (every printed number), `_CELLS.tsv` (every drawn cell with state and colour).
 
 ### 17.7 `class-state-page`: which copies are low in which class of individuals [EXPERIMENTAL]
