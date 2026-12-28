@@ -11,6 +11,6 @@ def register(name, adder, fn):
 
 
 def add_parsers(sub, report_args):
-    from . import ports_cmds, ports_lowcall, ports_variability  # noqa: F401  (registers the commands)
+    from . import ports_cmds, ports_lowcall, ports_variability, ports_wordcatalogue  # noqa: F401  (registers the commands)
     for a in _ADDERS:
         a(sub, report_args)

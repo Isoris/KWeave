@@ -603,6 +603,7 @@ equivalents relative to the reference, never copy numbers.
 | `cohort-audit` | estimates (sample, setting, estimate) + `--primary` | agreement between settings (Spearman, Pearson, ICC(A,1) / ICC(C,1)), Bland-Altman against the primary, 1D mixtures k 1-3 with BIC, bootstrap membership, persistence over settings, NEG- / POS- calibration of the BIC choice | WL38 / L31 |
 | `low-call` | targets + marker words + control words (or a cell table) | how often the low-call rule fires without a loss, and what each low call looks like (17.3) |
 | `variable-copies` | targets + dosage (long or wide) [, families] | which copies and clusters differ most among the samples, beyond the single-copy controls, and do the differences follow families (17.4) |
+| `word-catalogue`, `word-catalogue-page` | genomes, GFF3, gene table with groups | how many marker words each gene copy has, where in the gene, and how specific they are; figure page (17.5) |
 | `pav` | regions (unit, sample, region, num, den [, setting]) [, control words, NEG- words] | presence / absence states (supported presence / supported absence / ambiguous / insufficient markers); false-absence calibration on each sample's own control words (`--state-rule pav` or `kw01`) | WL38 / L31, L130 |
 | `copy-words` | incidence (word, copy), counts (sample, word, count, expected) | per copy x individual: copy-specific and shared words apart, share found, dosage, FOUND / LOW_SIGNAL / NOT_FOUND / NOT_TESTABLE | WL73 |
 | `array-controls` | word occurrences, context words, mask counts, marker counts (each optional) | C21 context separability, C22 off-locus mask, C23 mask check, C24 saturation; a control without its input is NOT_RUN | WL01 (k-mer side) |
@@ -704,3 +705,29 @@ must also exceed the 95 % limit of the controls. The controls lie near dosage 1:
 
 A difference counts only when at least `--min-minor` samples carry it. **Low = the copy's own words are rare in that sample: a missing copy or a diverged one,
 not decided here.** Families sequenced as batches would look like inheritance. A two-state copy can be scored; it says nothing about a trait.
+
+### 17.5 `word-catalogue`: which words mark which gene copy? [EXPERIMENTAL]
+
+    python nkmer_cli.py measure word-catalogue --genome A=a.fa --genome B=b.fa --gff A=a.gff3 --gff B=b.gff3 --genes genes.tsv \
+        --levels ancestral_group,cluster,family --out words
+    python nkmer_cli.py measure word-catalogue-page --catalogue words --out page
+
+`genes.tsv`: `genome`, `gene` (ID in the GFF3), `set`, the group columns [, `copy_id`, `transcript`]. Rows with a set are reported. **List every member of every
+group, also those without a set:** a word shared with an unlisted member counts as not specific.
+A gene without a value in a group column is a group of its own.
+
+- **Level of a word** = the finest group that holds every place where the word occurs in the genomes given: one copy, then your groups, else not specific.
+  Where two **reported** genes overlap, a shared word is not `one copy`. An overlapping gene without a set does not change the level of a
+  genomic word; it still cuts the upstream region, and its transcripts still count for junction words. A word gets one level in the summary, the finest one it has in any gene.
+- **Places:** coding exon, untranslated exon, splice donor and acceptor (word crosses the exon end), intron, upstream (`--upstream`, cut at the next gene), and
+  exon-exon junction. A junction word exists in RNA only; found in a genome it is not specific. It is looked for in every annotated spliced transcript,
+  and its genome columns count genes whose transcripts carry it.
+- **Sample.** `--sample 16` counts one word in 16 for the long places (introns, upstream) and marks these numbers ESTIMATED with a 95 % interval; places under
+  `--exact-places` stay exact. A word is in the sample or not wherever it occurs, so its level is exact.
+  From the sample, an intron tells a copy apart with at least 2 sampled copy-specific words: a gene that differs in 31 intron words passes in about 6 of 10 cases at 1 in 16.
+- **Outputs:** `WORDS_BY_PLACE.tsv`, `COPIES.tsv` (what tells each copy apart: at least `--min-words` words, default k, because one changed base changes up to k words;
+  `no readable sequence` = only N or shorter than one word, `no gene model`: both not assessed, their word columns are empty),
+  `PROFILE.tsv`, `MAP.tsv` (with `--map COLUMN=VALUE`), `CHECKS.tsv`, `CATALOGUE.json`, and `MARKER_WORDS.tsv.gz` with `--write-words` (large; it gets this name only when complete). `--out` must not hold an earlier run.
+- **Page:** panels A to E from these tables; every number drawn is in `<out>_VALUES.tsv`.
+
+**Copy-specific means unique in the genomes given.** Other individuals are not tested: check a marker in more animals before use.

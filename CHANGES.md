@@ -10,6 +10,11 @@ of the sync tool are written in this repository; every other file under `lanes/`
 - Changed against the lane: the word-miss mixture is fitted from two starts and the better fit is kept (the lane start alone can
   stop at a fit without a one-haplotype class; `mix_loglik_gain_over_first_start`); planted controls of the region pattern run by
   default with a pass rule; a sample without a declared family is its own family; missing cells have the state NOT_ASSESSED.
+- `measure word-catalogue` and `word-catalogue-page` (MANUAL 17.5): port of the marker-word catalogue of paper MS2B (Extended Data Fig. 9) for any genomes and groups.
+  Changed against the lane: junction words are looked for in whole spliced transcripts, not only around each pair of exons; one level per word also where genes overlap.
+  A gene that overlaps a reported gene takes the level `one copy` away only when it is reported too (as in the lane).
+  With one level per word the coarser levels move: in the clusters of MS2B one ancestral group +2.7 % and one cluster -5.8 % of the coding words, one orthogroup -25 % of the intron words; one copy is unchanged.
+  Genes with only N are `no readable sequence`, not `not distinguishable`. The row `all features` of the lane is not written. Independent check 29 Dec 2026: faults corrected.
 - `measure variable-copies` (MANUAL 17.4), new method, not a port: rank of copies and clusters by the variation of their dosage among samples.
   Corrected after the independent check (28 Dec 2026): two states need separate dosage levels, not only low and high samples; the family grade uses the P inside
   the declared blocks and must exceed the controls; controls and targets are scaled alike; a missing copy gives no cluster sum for that sample; `1.0` is read as yes,
