@@ -20,6 +20,8 @@ of the sync tool are written in this repository; every other file under `lanes/`
   (it was 0), quotes in ids, `$` in names, 60 copies and 150 small families fit, rows that start with # are refused (also in `low-call` and `word-catalogue`).
 - Both pages write `<out>_AUDIT.tsv` (what was left out or is empty). Second check of 29 Dec 2026 (numbers of both real pages confirmed again), then corrected: a readable copy without a measured cell stands in no denominator of `copy-matrix-page`;
   a row of the coverage panel with one empty value has no total (the empty value counted as 0) in `class-state-page`.
+- `measure class-state-test` (MANUAL 17.8): port of the karyotype test behind the same figure (lane WL155, `fam2.py`), for any regions, classes and families. 256 of 256 P and q equal. New against the lane: states for what was not tested, missing cells left out per copy,
+  result independent of the other copies and of the row order, summary by group, copies that are low in the same individuals. No independent check of the command yet.
 - `measure class-state-page` (MANUAL 17.7): port of the page of low copies by inversion karyotype of paper MS2B (Extended Data Fig. 3) for any declared classes and regions; the rule of the states is shared with `copy-matrix-page`.
   Independent check (29 Dec 2026): 1,027 values of the real page confirmed. Corrected for other inputs: limits that are no number, empty counts shown as 0, squares under the next column,
   classes without a measured individual in the reading sentence, `no` read as yes, equal or white class colours, wrong form of the spec; what is not drawn is told.

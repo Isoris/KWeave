@@ -605,6 +605,7 @@ equivalents relative to the reference, never copy numbers.
 | `variable-copies` | targets + dosage (long or wide) [, families] | which copies and clusters differ most among the samples, beyond the single-copy controls, and do the differences follow families (17.4) |
 | `word-catalogue`, `word-catalogue-page` | genomes, GFF3, gene table with groups | how many marker words each gene copy has, where in the gene, and how specific they are; figure page (17.5) |
 | `class-state-page` | page spec: classes, copies, regions, members, cells; optional coverage table | figure page: which copies are low in which class of individuals, optional squares of two classifications (17.7) |
+| `class-state-test` | copies, regions, members (class per region and individual), cells, families | P and q per copy and region: does the low state, or the share of found words, follow the class within families (17.8) |
 | `copy-matrix-page` | cells (copy, individual, share found, dosage), copies, individuals | figure page of one cluster: every copy in every individual, low calls marked, map of the copies, share of words found (17.6) |
 | `pav` | regions (unit, sample, region, num, den [, setting]) [, control words, NEG- words] | presence / absence states (supported presence / supported absence / ambiguous / insufficient markers); false-absence calibration on each sample's own control words (`--state-rule pav` or `kw01`) | WL38 / L31, L130 |
 | `copy-words` | incidence (word, copy), counts (sample, word, count, expected) | per copy x individual: copy-specific and shared words apart, share found, dosage, FOUND / LOW_SIGNAL / NOT_FOUND / NOT_TESTABLE | WL73 |
@@ -764,10 +765,30 @@ for example the karyotype of an inversion; the page never infers it.
   of 17.6 (`min_found`, `low_dosage`) or the given column `state`. `n` counts the individuals with a measured cell (found, low, unclear);
   a cell that is not measured is an open square and is not in `n`. An individual without a class in the region is left out and counted in the message.
 - The sentence counts in which class each copy is low most often. A tie counts for no class; a copy without a measured individual in some class is not judged. It is a description, not a test.
-- `q` is given, never computed. Individuals of one family are not independent, so a test must permute inside families.
+- `q` is given, never computed here: `class-state-test` (17.8) computes it. Individuals of one family are not independent, so a test must permute inside families.
 - Coverage (optional): one square per unit, rows and columns are two classifications of the units. Every row and column pair must be in the table; 0 is written as 0. An empty `part`, `whole` or `sum` is printed as a dash. One row can be marked.
 - What is given but not drawn (copies outside the region, regions or clusters without a listed copy, cells of unknown copies) is told in the message.
 - Outputs: png, pdf, `_VALUES.tsv`, `_CELLS.tsv` (every square), `_CLASSES.tsv` (low, measured, not measured per copy and class), `_AUDIT.tsv` (what was left out). A coverage row with one empty value has no total.
 
 Compared with Extended Data Fig. 3 of MS2B (COMPUTED, 29 Dec 2026): 840 of 840 states, 42 of 42 class counts, 14 of 14 q values,
 89 of 89 copy positions and 42 of 42 numbers of the coverage panel are equal. Independent check 29 Dec 2026: 1,027 values confirmed; faults on other inputs corrected.
+
+### 17.8 `class-state-test`: does a copy follow the class of the individuals in its region? [EXPERIMENTAL]
+
+    python nkmer_cli.py measure class-state-test --copies copies.tsv --regions regions.tsv --members members.tsv --cells cells.tsv --families families.tsv --out test
+
+Example: is a gene copy inside an inversion low in the individuals that carry the inverted arrangement? Works for any region and any class that can be written as a number (`--scores standard=0,mixed=1,inverted=2` for words).
+
+- Two values per copy: `low` (the state of 17.6) and `share` (share of found words minus the median of all readable copies of the region in the same individual).
+- Classes are permuted inside full-sib families only. A copy that is low in one whole family can never get a small P.
+- One Benjamini-Hochberg correction over all copies and all regions, for each value.
+- A cell that was not measured is left out for that copy, never counted as found. Individuals without a class or a family are left out and counted in `REGIONS.tsv`.
+- `share` reacts to every sequence difference between the classes. Single-copy genes of the same regions react too, so read `GROUPS.tsv` before saying anything about gene copies.
+- `informative = no`: the low state varies only in families with one class. P is 1, and the copy still counts in the correction.
+- `same_low_set`: copies of the region that are low in exactly the same individuals. They may be one event.
+- Outputs: `TESTS.tsv`, `REGIONS.tsv`, `GROUPS.tsv`, run record.
+
+Compared with the lane table behind Extended Data Fig. 3 of MS2B (COMPUTED, 29 Dec 2026; 1,743 copies in 41 inversions, 60 individuals of 16 families): with the random numbers of the lane 256 of 256 P and q of the low state are equal,
+and the same 28 copies have q < 0.05. Of the 1,743 P of the share, 1,741 are equal and two differ by 0.0001 {execution version: the lane rounds the shares to 32 bits}. With its own random numbers the command finds the same 28 copies.
+An independent recount with 99,999 permutations finds the same 28; the largest difference of a P is 0.015 {random draws}. In the share test 24 of 56 single-copy genes (43%) have q < 0.05, as many as the copies of gene clusters (43%):
+that value does not single out gene copies. In the low test no single-copy gene could be tested, so it has no such background.
