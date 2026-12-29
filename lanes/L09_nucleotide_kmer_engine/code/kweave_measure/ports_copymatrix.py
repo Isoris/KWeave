@@ -148,6 +148,9 @@ def draw(D, C, I, a):
     wmeas = I.individual.isin(M[M.state != "unreadable"].individual).to_numpy()              # an individual without a measured cell has no count, not 0
     med = D[D.state.isin(["found", "low", "unclear"])].groupby("individual").dosage.median().reindex(I.individual).to_numpy()
     read = C.readable.to_numpy(bool)
+    judged = read & (seen > 0)                                                  # a copy without a measured cell stands in no denominator
+    kind = "readable" if (judged == read).all() else "readable and measured"
+    lost = int((read & ~judged).sum())
     need = min(12.0, .9 * max(flow.max(), 1)) + 3.5                            # room for the bars of low copies and their number
     CW = min(118 / n, (180.5 - X0 - 3.2 - 7.3 * 1.75 - 2.5 - need) / n, 7.0)
     every = int(np.ceil(2.7 / CW))                                             # copies are labelled one by one, or every 2nd, 3rd ...
@@ -156,12 +159,12 @@ def draw(D, C, I, a):
     lo, hi = C.start0.min(), C.end.max()
     name = a.title or f"Copies of the cluster on {C.contig[0]}"
     p.head(1, 3.4, "A", name, f"{n} copies on {C.contig[0]} at their true positions" + (f"; bars, {a.words_word} of each copy" if C.words.notna().any() else ""),
-           f"{int(((nlow > 0) & read).sum())} of {int(read.sum())} readable copies are low in at least one {who} (orange)." if len(low) else f"No readable copy is low in any {who}.", 181)
+           (f"No readable copy is measured in any {who}." if not judged.any() else f"{int(((nlow > 0) & judged).sum())} of {int(judged.sum())} {kind} copies are low in at least one {who} (orange)." if len(low) else f"No {kind} copy is low in any {who}.") + (f" {lost} readable cop{'y is' if lost == 1 else 'ies are'} not measured." if lost and judged.any() else ""), 181)
     yt = 15.0
     gx = lambda v: X0 + 1 + (v - lo) / (hi - lo) * (XE - X0 - 2)
     p.line([gx(lo), gx(hi)], [yt, yt], INK, .6)
     p.add("A", "cluster", "first and last position (Mb)", f"{lo / 1e6:.2f}; {hi / 1e6:.2f}", "copies")
-    p.add("A", "cluster", f"readable copies low in at least one {who}; readable copies", f"{int(((nlow > 0) & read).sum())}; {int(read.sum())}", "cells")
+    p.add("A", "cluster", f"{kind} copies low in at least one {who}; {kind} copies", f"{int(((nlow > 0) & judged).sum())}; {int(judged.sum())}", "cells")
     p.text(X0 - 1, yt, f"{lo / 1e6:.2f} Mb", GREY, 5.8, ha="right")
     p.text(XE + 1, yt, f"{hi / 1e6:.2f} Mb", GREY, 5.8)
     bars = C.words.notna().any()
@@ -427,7 +430,10 @@ def cmd(a):
     c = D[["copy_id", "individual", "share_found", "dosage", "state", "kind", "colour", "x_mm", "y_mm"]].round(4)
     c.to_csv(a.out + "_CELLS.tsv", sep="\t", index=False, lineterminator="\n")
     s = D.state.value_counts()
-    print(f"written {a.out}.png, .pdf, _VALUES.tsv, _CELLS.tsv; {len(C)} copies, {len(I)} individuals; " + ", ".join(f"{k} {s[k]:,}" for k in STATES if k in s)
+    never = [c for c in C.copy_id[C.readable.astype(bool)] if not D.state[D.copy_id == c].isin(["found", "low", "unclear"]).any()]
+    told = ([("rows of other copies, not used", "", left)] if left else []) + [("readable copy without a measured cell, in no denominator", c, 1) for c in never] + [("note", t, 1) for t in p.told] + [("text problem: " + str(b[0]), " | ".join(map(str, b[1:])), 1) for b in bad]
+    pd.DataFrame(told, columns=["check", "item", "value"]).to_csv(a.out + "_AUDIT.tsv", sep="\t", index=False, lineterminator="\n")
+    print(f"written {a.out}.png, .pdf, _VALUES.tsv, _CELLS.tsv, _AUDIT.tsv; {len(C)} copies, {len(I)} individuals; " + ", ".join(f"{k} {s[k]:,}" for k in STATES if k in s)
           + (f"; {left:,} rows of other copies not used" if left else "") + f"; text problems {len(bad)}")
     for t in p.told:
         print("  note |", t)

@@ -751,7 +751,7 @@ State of a cell without a given one: found (share >= `--min-found`), low (share 
 (share below it, dosage not low), unreadable (the copy has too few words), not measured (no row, no share, or a share below
 the limit without a dosage). A cell that is not measured is left open and is never written as 0; an individual or a copy
 without a measured cell gets no count and stands in no denominator. Low means missing or diverged: the page cannot tell which. Dosage is not
-copy number. Outputs: png, pdf, `_VALUES.tsv` (every printed number), `_CELLS.tsv` (every drawn cell with state and colour).
+copy number. Outputs: png, pdf, `_VALUES.tsv` (every printed number), `_CELLS.tsv` (every drawn cell with state and colour), `_AUDIT.tsv` (what was left out).
 
 ### 17.7 `class-state-page`: which copies are low in which class of individuals [EXPERIMENTAL]
 
@@ -767,7 +767,7 @@ for example the karyotype of an inversion; the page never infers it.
 - `q` is given, never computed. Individuals of one family are not independent, so a test must permute inside families.
 - Coverage (optional): one square per unit, rows and columns are two classifications of the units. Every row and column pair must be in the table; 0 is written as 0. An empty `part`, `whole` or `sum` is printed as a dash. One row can be marked.
 - What is given but not drawn (copies outside the region, regions or clusters without a listed copy, cells of unknown copies) is told in the message.
-- Outputs: png, pdf, `_VALUES.tsv`, `_CELLS.tsv` (every square), `_CLASSES.tsv` (low, measured, not measured per copy and class).
+- Outputs: png, pdf, `_VALUES.tsv`, `_CELLS.tsv` (every square), `_CLASSES.tsv` (low, measured, not measured per copy and class), `_AUDIT.tsv` (what was left out). A coverage row with one empty value has no total.
 
 Compared with Extended Data Fig. 3 of MS2B (COMPUTED, 29 Dec 2026): 840 of 840 states, 42 of 42 class counts, 14 of 14 q values,
 89 of 89 copy positions and 42 of 42 numbers of the coverage panel are equal. Independent check 29 Dec 2026: 1,027 values confirmed; faults on other inputs corrected.

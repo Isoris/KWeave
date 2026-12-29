@@ -135,3 +135,13 @@ def test_low_dosage_that_is_no_number_is_refused(tmp_path):
     with pytest.raises(SystemExit) as e:
         go(tmp_path, "--low-dosage", "nan")
     assert "--low-dosage" in str(e.value)
+
+
+def test_CHECK2_copy_without_a_measured_cell_stands_in_no_denominator(tmp_path):
+    more = COP + [dict(copy_id="c4", contig="chr1", start0=12000, end=12900, readable="yes", words=300, intact="")]
+    _, v = go(tmp_path, cop=more)
+    v = v.set_index("quantity").value
+    assert v["readable and measured copies low in at least one individual; readable and measured copies"] == "2; 2"
+    a = pd.read_csv(tmp_path / "page_AUDIT.tsv", sep="\t").set_index("check")
+    assert a.item["readable copy without a measured cell, in no denominator"] == "c4"
+    assert a.value["rows of other copies, not used"] == 1

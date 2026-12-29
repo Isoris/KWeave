@@ -18,6 +18,8 @@ of the sync tool are written in this repository; every other file under `lanes/`
 - `measure copy-matrix-page` (MANUAL 17.6): port of the copy x individual page of paper MS2B (Extended Data Fig. 1) for any cluster. States come from two stated limits or from the table; not measured is its own state.
   Independent check (29 Dec 2026): 1,740 cells and all printed numbers of the real page confirmed. Corrected for other inputs: an individual or copy without a measured cell has no count
   (it was 0), quotes in ids, `$` in names, 60 copies and 150 small families fit, rows that start with # are refused (also in `low-call` and `word-catalogue`).
+- Both pages write `<out>_AUDIT.tsv` (what was left out or is empty). Second check of 29 Dec 2026 (numbers of both real pages confirmed again), then corrected: a readable copy without a measured cell stands in no denominator of `copy-matrix-page`;
+  a row of the coverage panel with one empty value has no total (the empty value counted as 0) in `class-state-page`.
 - `measure class-state-page` (MANUAL 17.7): port of the page of low copies by inversion karyotype of paper MS2B (Extended Data Fig. 3) for any declared classes and regions; the rule of the states is shared with `copy-matrix-page`.
   Independent check (29 Dec 2026): 1,027 values of the real page confirmed. Corrected for other inputs: limits that are no number, empty counts shown as 0, squares under the next column,
   classes without a measured individual in the reading sentence, `no` read as yes, equal or white class colours, wrong form of the spec; what is not drawn is told.

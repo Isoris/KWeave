@@ -151,3 +151,19 @@ def test_CHECK_what_is_not_drawn_is_told(tmp_path, capsys):
     t = capsys.readouterr().out
     for w in ("1 cells of a copy that is not in copies", "1 regions without a listed copy", "1 copies outside their region", "1 cells of individuals without a class"):
         assert w in t
+
+
+def test_CHECK2_partly_empty_row_has_no_total(tmp_path):
+    c = copy.deepcopy(T["cov"])
+    c[1]["sum"] = c[3]["part"] = c[3]["whole"] = ""
+    v = go(tmp_path, dict(coverage=SPEC["coverage"]), cov=c)["VALUES"].set_index(["item", "quantity"]).value
+    assert pd.isna(v["row one", "sum"]) and v["row two", "sum"] == "10"
+    assert v["row one", "part / whole"] == "4/36" and pd.isna(v["row two", "part / whole"])
+    a = pd.read_csv(tmp_path / "page_AUDIT.tsv", sep="\t")
+    assert sorted(a.item) == ["r1", "r2"]
+
+
+def test_CHECK2_cells_left_out_are_in_the_audit_table(tmp_path):
+    go(tmp_path)
+    a = pd.read_csv(tmp_path / "page_AUDIT.tsv", sep="\t").set_index("check").value
+    assert a["cells of individuals without a class, not used"] == 1

@@ -243,8 +243,8 @@ def draw_coverage(p, V, RW, CO, T, y0, letter):
         two_lines(p, xb, y, V.get("part_text") or "part / whole", 18, z=5.8, fontweight="bold")
     if sums:
         two_lines(p, xs, y, V.get("sum_text") or "sum", 182.5 - xs, z=5.8, fontweight="bold")
-    big = T.whole.groupby(level=0).sum().max() if bars else 0
-    top = T["sum"].groupby(level=0).sum().max() if sums else 0
+    total = lambda k: np.nan_to_num(max((T[k].loc[r["key"]].sum() for r in RW if T[k].loc[r["key"]].notna().all()), default=0))
+    big, top = total("whole") if bars else 0, total("sum") if sums else 0
     y += 2.6
     sq = []
     for r in RW:
@@ -265,16 +265,16 @@ def draw_coverage(p, V, RW, CO, T, y0, letter):
             for i in range(n):
                 sq.append((v + (i // deep) * pitch, y + 2.7 + (i % deep) * pitch, pitch * .88, c["colour"]))
         if bars:
-            none = T.whole.loc[r["key"]].isna().all()                                          # no value at all: a dash, never 0
-            a, w = (int(T[k].loc[r["key"]].sum()) for k in ("part", "whole"))
+            none = T.whole.loc[r["key"]].isna().any()                                          # a value is missing: no total, a dash, never 0
+            a, w = (0 if none else int(T[k].loc[r["key"]].sum()) for k in ("part", "whole"))
             z = 9.0 / big if big else 0
             p.rect(xb, ym - 1.3, w * z, 2.6, pale(CO[-1]["colour"]), zorder=2)
             p.rect(xb, ym - 1.3, a * z, 2.6, CO[-1]["colour"], zorder=3)
             p.text(xb + w * z + .7, ym, "\u2013" if none else f"{a:,}/{w:,}" if w else "0", INK if w else GREY, 5.5)
             p.add(letter, r["text"], V.get("part_text") or "part / whole", "" if none else f"{a}/{w}", "coverage")
         if sums:
-            none = T["sum"].loc[r["key"]].isna().all()
-            a = int(T["sum"].loc[r["key"]].sum())
+            none = T["sum"].loc[r["key"]].isna().any()
+            a = 0 if none else int(T["sum"].loc[r["key"]].sum())
             p.rect(xs, ym - 1.3, 9.0 * a / top if top else 0, 2.6, "#4f7fb5", zorder=2)
             p.text(xs + (9.0 * a / top if top else 0) + .7, ym, "\u2013" if none else f"{a:,}", INK if a else GREY, 5.5)
             p.add(letter, r["text"], V.get("sum_text") or "sum", "" if none else a, "coverage")
@@ -452,13 +452,23 @@ def cmd(a):
     p.plt.close(p.fig)
     w = lambda d, n: d.to_csv(a.out + n, sep="\t", index=False, lineterminator="\n")
     w(pd.DataFrame(p.v, columns=["panel", "item", "quantity", "value", "source"]), "_VALUES.tsv")
-    m = "written %s.png, .pdf, _VALUES.tsv" % a.out
+    m = "written %s.png, .pdf, _VALUES.tsv, _AUDIT.tsv" % a.out
+    told = []
+    if cv:
+        for k in ("whole", "sum"):
+            if k in cv[2]:
+                e = cv[2][k].isna().groupby(level=0).any()
+                told += [("coverage: a value of %s is empty, no total of the row" % ("part and whole" if k == "whole" else k), r, 1) for r in e.index[e]]
     if st:
         D, N, left = st[3], st[4], st[5]
         w(D[["copy_id", "region", "individual", "class", "share_found", "dosage", "state"]].round(6), "_CELLS.tsv")
         w(N.round(6), "_CLASSES.tsv")
+        told += [("cells of individuals without a class, not used", "", left)] if left else []
+        told += [(k, "", v) for k, v in st[6].items() if v]
         s = D.state.value_counts()
         m += f", _CELLS.tsv, _CLASSES.tsv; {N.copy_id.nunique()} copies, " + ", ".join(f"{k} {s[k]:,}" for k in STATES if k in s) + (f"; {left:,} cells of individuals without a class not used" if left else "") + "".join(f"; {v:,} {k}" for k, v in st[6].items() if v)
+    told += [("text problem: " + str(b[0]), " | ".join(map(str, b[1:])), 1) for b in bad]
+    w(pd.DataFrame(told, columns=["check", "item", "value"]), "_AUDIT.tsv")
     print(m + f"; text problems {len(bad)}")
     for b in bad[:10]:
         print("  text", *b, sep=" | ")
