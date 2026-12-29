@@ -494,8 +494,8 @@ def clip_clusters(records, contig, windows, min_clip=20, min_reads=2):
         if len(seqs) >= min_reads:
             # consensus by anchoring at the breakpoint: right clips share a prefix, left clips share a suffix
             key = (lambda s: s[:min_clip]) if side == "right_clip" else (lambda s: s[-min_clip:])
-            top = Counter(key(s) for s in seqs).most_common(1)[0][0]
-            best = max((s for s in seqs if key(s) == top), key=len)
+            top = min(Counter(key(s) for s in seqs).items(), key=lambda kv: (-kv[1], kv[0]))[0]        # equal counts: smallest sequence, not the first read
+            best = min((s for s in seqs if key(s) == top), key=lambda s: (-len(s), s))
             rows.append(dict(side=side, position=int(p), n_reads=len(seqs), n_reads_same_clip=sum(key(s) == top for s in seqs), clip_seq=best.decode()))
     return pd.DataFrame(rows, columns=["side", "position", "n_reads", "n_reads_same_clip", "clip_seq"]).sort_values(["side", "position"]).reset_index(drop=True)
 

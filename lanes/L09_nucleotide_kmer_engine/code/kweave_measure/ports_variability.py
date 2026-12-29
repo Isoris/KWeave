@@ -151,7 +151,7 @@ def cmd(a):
             tot = np.sum(D[ix], axis=0) if len(ix) else np.full(len(S), np.nan)
             full = np.isfinite(tot)                                  # a sample without a value for one copy has no sum
             sm = tot[full] if full.any() else np.array([np.nan])
-            top = u.sort_values("excess_sd", ascending=False).target.iloc[0] if len(u) else ""
+            top = u.sort_values(["excess_sd", "target"], ascending=[False, True]).target.iloc[0] if len(u) else ""        # equal values: smallest id
             rows.append(dict(cluster=c, copies_given=len(x), copies_assessed=len(u), copies_variable=len(v), share_variable=len(v) / len(u) if len(u) else np.nan,
                              copies_two_states=int(u.grade.str[0].isin(["1", "2"]).sum()), copies_two_states_following_families=int((u.grade.str[0] == "1").sum()),
                              copies_graded_following_families=int((u.grade.str[0] == "3").sum()), minor_state_share_max=u.minor_state_share.max(),

@@ -6,6 +6,9 @@ of the sync tool are written in this repository; every other file under `lanes/`
 
 ## 2026-12-28: branch `feat/wl142-ports2-2026-12-28` (not released, not pushed)
 
+Equal values no longer decided by the order of the rows (30 Dec 2026): the clip sequence named at a breakpoint (equal counts: smallest sequence) and the most variable copy of a
+cluster (equal values: smallest id). Counts, positions and states are not concerned.
+
 `measure low-call` (MANUAL 17.3): port of the WL174 calibration steps marked MEASURED (A1, A3 to A5, A7, A8, B1, B1b, B2, B2c, C3 to C5).
 - Changed against the lane: the word-miss mixture is fitted from two starts and the better fit is kept (the lane start alone can
   stop at a fit without a one-haplotype class; `mix_loglik_gain_over_first_start`); planted controls of the region pattern run by

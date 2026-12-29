@@ -431,3 +431,10 @@ def test_depth_guard_keeps_long_intervals_and_flags_low_tested_density():
     assert iv.interval_state.tolist() == ["NOT_DECIDABLE_AT_DEPTH"]
     iv = KF.depth_guard(KF.not_covered_intervals(*synthetic([("C", 5), ("n", 20), ("C", 5)])), 3.0)
     assert iv.interval_state.tolist() == ["FOLLOWED"]
+
+
+def test_equal_clips_do_not_depend_on_the_order_of_the_reads():
+    """two clip sequences with the same number of reads at one breakpoint: the same one is named in either order"""
+    recs = [(0, "chrT", 100, 60, (("M", 50), ("S", 25)), ("A" * 50 + c * 25).encode(), None, "r") for c in "GCGC"]
+    a, b = (KF.clip_clusters(x, "chrT", [(0, 1000)]) for x in (recs, recs[::-1]))
+    assert len(a) == 1 and a.n_reads[0] == 4 and a.n_reads_same_clip[0] == 2 and a.equals(b) and a.clip_seq[0] == "C" * 25
