@@ -779,11 +779,13 @@ Compared with Extended Data Fig. 3 of MS2B (COMPUTED, 29 Dec 2026): 840 of 840 s
 
 Example: is a gene copy inside an inversion low in the individuals that carry the inverted arrangement? Works for any region and any class that can be written as a number (`--scores standard=0,mixed=1,inverted=2` for words).
 
-- Two values per copy: `low` (the state of 17.6) and `share` (share of found words minus the median of all readable copies of the region in the same individual).
-- Classes are permuted inside full-sib families only. A copy that is low in one whole family can never get a small P.
+- Three values per copy: `low` (the state of 17.6) and `share` (share of found words minus the median of all readable copies of the region in the same individual), `share_alone` (the share itself).
+- Classes are permuted inside full-sib families only. A copy that is low in one whole family and nowhere else is not tested.
 - One Benjamini-Hochberg correction over all copies and all regions, for each value.
-- A cell that was not measured is left out for that copy, never counted as found. Individuals without a class or a family are left out and counted in `REGIONS.tsv`.
+- A cell that was not measured is left out for that copy, never counted as found. Individuals without a class, a family or a cell are left out and counted in `REGIONS.tsv`, and so are copies that cross the border of a region. Words such as NA or unknown are refused as names; leave the cell empty.
 - `share` reacts to every sequence difference between the classes. Single-copy genes of the same regions react too, so read `GROUPS.tsv` before saying anything about gene copies.
+  It also reacts to the other copies: when many copies of a region follow the class, the median moves and an unchanged copy gets a small P (in a simulation 46% of the unchanged copies when 4 of 11 followed the class, ESTIMATED).
+  `share_alone` is the same share without the median. Do not name a single copy from `P_share` alone.
 - `informative = no`: the low state varies only in families with one class. P is 1, and the copy still counts in the correction.
 - `same_low_set`: copies of the region that are low in exactly the same individuals. They may be one event.
 - Outputs: `TESTS.tsv`, `REGIONS.tsv`, `GROUPS.tsv`, run record.
@@ -792,3 +794,4 @@ Compared with the lane table behind Extended Data Fig. 3 of MS2B (COMPUTED, 29 D
 and the same 28 copies have q < 0.05. Of the 1,743 P of the share, 1,741 are equal and two differ by 0.0001 {execution version: the lane rounds the shares to 32 bits}. With its own random numbers the command finds the same 28 copies.
 An independent recount with 99,999 permutations finds the same 28; the largest difference of a P is 0.015 {random draws}. In the share test 24 of 56 single-copy genes (43%) have q < 0.05, as many as the copies of gene clusters (43%):
 that value does not single out gene copies. In the low test no single-copy gene could be tested, so it has no such background.
+Independent check 29 Dec 2026: all counts and states of 1,743 copies and the 28 copies confirmed by a second program; ten faults on other inputs corrected with regression tests. In simulations without an effect the low test gave P <= 0.05 in at most 2.6% of the tests (ESTIMATED).

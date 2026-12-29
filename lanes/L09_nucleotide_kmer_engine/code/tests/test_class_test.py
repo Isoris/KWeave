@@ -43,6 +43,7 @@ def test_POS_a_copy_that_follows_the_class_and_one_that_follows_the_family(tmp_p
     assert t.loc["bg0"].state_low == "not_tested_low_never_varies_in_a_family" and t.loc["bg0"].state_share == "tested"
     assert r.iloc[0].state == "tested" and (r.iloc[0].families, r.iloc[0].families_two_classes) == (4, 3)
     assert g[(g.value == "low") & (g.group == "family")].iloc[0][["copies", "tested", "q_below_fdr"]].tolist() == [3, 2, 1]
+    assert set(g.value) == {"low", "share", "share_alone"}
 
 
 def test_POS_low_only_in_a_family_with_one_class_is_told(tmp_path):
@@ -66,7 +67,41 @@ def test_POS_a_shift_of_the_whole_region_is_taken_out(tmp_path):
     sh = {c: {x: .8 - .2 * CLASS[x] / 2 for x in IND} for c in ["bg%d" % i for i in range(5)] + ["a"]}
     sh["b"] = {x: .8 - .5 * CLASS[x] / 2 for x in IND}
     t, *_ = go(tmp_path, data(dict(a=[], b=[]), share=sh))
-    assert float(t.loc["a"].P_share) == 1 and float(t.loc["b"].P_share) < .005 and float(t.loc["b"].share_change_per_class) == pytest.approx(-.15)
+    assert (t.loc["a"].state_share, t.loc["a"].P_share) == ("not_tested_share_never_varies_in_a_family", "") and float(t.loc["a"].P_share_alone) < .005 and float(t.loc["b"].P_share) < .005 and float(t.loc["b"].share_change_per_class) == pytest.approx(-.15)
+
+
+def test_POS_an_unchanged_copy_shows_it_in_the_share_alone(tmp_path):
+    """4 of 6 copies follow the class: the median moves, and the two unchanged ones get a small P_share"""
+    r = np.random.default_rng(2)
+    sh = {c: {x: .9 - .1 * CLASS[x] + r.normal(0, .005) for x in IND} for c in "abcd"}
+    sh.update({c: {x: .9 + r.normal(0, .005) for x in IND} for c in ("bg0", "bg1")})
+    t, *_ = go(tmp_path, data(dict(a=[], b=[], c=[], d=[]), extra=2, share=sh))
+    assert float(t.loc["bg0"].P_share) < .005 and float(t.loc["bg0"].P_share_alone) > .05 and float(t.loc["a"].P_share_alone) < .005
+
+
+def test_POS_the_scale_of_the_classes_changes_no_P():
+    r = np.random.default_rng(4)
+    fam, sc, y = np.repeat(list("abcd"), 6), r.integers(0, 3, 24).astype(float), (r.random((40, 24)) < .3).astype(float)
+    P = [K.test(y, sc * f, fam, 999, lambda m: np.random.default_rng(1))["P"] for f in (1, 1e-11, 1e8)]
+    assert np.array_equal(P[0], P[1], equal_nan=True) and np.array_equal(P[0], P[2], equal_nan=True)
+
+
+def test_POS_what_was_left_out_is_counted_and_no_old_table_stays(tmp_path):
+    T = data(dict(follows=INV), extra=6)
+    T["regions"][0]["end"] = 1000 + 100 * 6 + 20                                          # cuts the last copy
+    T["members"].append(dict(region="R", individual="nobody", **{"class": 1}))
+    t, r, _ = go(tmp_path, T)
+    assert "bg5" not in t.index and r.iloc[0][["copies_readable", "copies_over_the_border", "left_out_no_cell"]].tolist() == [6, 1, 1]
+    t, r, g = go(tmp_path, T, "--min-copies", "50")
+    assert (len(t), len(g), r.iloc[0].state) == (0, 0, "not_tested_fewer_than_50_copies")
+
+
+def test_POS_classes_that_are_close_keep_their_own_columns(tmp_path):
+    T = data(dict(follows=INV))
+    for m in T["members"]:
+        m["class"] = 1000000.1 + m["class"] / 10
+    t, *_ = go(tmp_path, T)
+    assert sum(t.loc["follows", c] for c in t.columns if c.startswith("n_")) == 24
 
 
 def test_POS_missing_is_left_out_and_never_zero(tmp_path):
@@ -131,5 +166,10 @@ def test_NEG_refused(tmp_path):
     bad("not in its table", lambda T: T["members"].append(dict(region="Q", individual="i00", **{"class": 1})))
     bad("between 0 and 1", lambda T: T["cells"][0].update(share_found=1.2))
     bad("end above start0", lambda T: T["copies"][0].update(end=1))
+    for w in ("NA", "unknown", " "):
+        bad("word for a missing value", lambda T: T["families"][0].update(family=w))
+    bad("word for a missing value", lambda T: [x.update(region="none") for x in T["regions"] + T["members"]])
+    bad("finite", lambda T: T["members"][0].update({"class": "inf"}))
+    bad("every class once", lambda T: None, "--scores", "0=0,0=5,1=1,2=2")
     bad("permutations", lambda T: None, "--permutations", "10")
     bad("missing", lambda T: [x.pop("family") for x in T["families"]])

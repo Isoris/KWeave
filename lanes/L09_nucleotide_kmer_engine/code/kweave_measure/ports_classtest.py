@@ -11,12 +11,16 @@ Example of a class: the karyotype of an inversion, 0, 1 or 2 copies of one arran
 Test   sum over individuals of (value - mean of its family) x (class - mean of its family), two-sided. The classes are permuted inside families, so a difference between families can never give a small P.
        P = (1 + permutations at least as extreme) / (1 + permutations). One Benjamini-Hochberg correction over all copies and regions, for each of the two values.
 low    1 = low, 0 = found or unclear; a cell that was not measured is left out, never 0. Tested when the low state varies within at least one family.
-share  share of found words minus the median of all readable copies of the region in the same individual
+       Tested when the share, relative to the other copies, varies within at least one family.
+share  share of found words minus the median of all readable copies of the region in the same individual (rule of the lane)
+share_alone  the same share without the median, for comparison
 Limits
   the share of found words falls with every sequence difference: single-copy genes in the same region follow an arrangement too. Compare the groups in _GROUPS before anything is said about gene copies;
+  the median can move by itself: when many copies of a region follow the class, an unchanged copy gets a small P_share. Read it together with P_share_alone, and never as a proof for one copy;
   low is a missing or a diverged copy: the test cannot tell which;
   copies in one region share its classes: they are not independent, and one event can give many copies with a small P (columns low_individuals and same_low_set);
-  a copy whose low state varies only in families with one class carries no information: its P is 1 and it still counts in the correction (rule of the lane; column informative)."""
+  a copy whose low state varies only in families with one class carries no information: its P is 1 and it still counts in the correction (rule of the lane; column informative);
+  a copy that crosses the border of a region is not tested there (column copies_over_the_border of REGIONS)."""
 from __future__ import annotations
 
 import sys
@@ -32,6 +36,8 @@ from .runrecord import Run
 
 EXPERIMENTAL = "[EXPERIMENTAL]"
 TESTED = "tested"
+MISSING = {"-", ".", "na", "n/a", "nan", "none", "null", "unknown", "?"}
+SHARES = ("share", "share_alone")
 
 
 def bh(p):
@@ -73,13 +79,14 @@ def test(Y, score, fam, n, rng_of):
         U = np.unique(f)
         seg = [u for u in U if np.ptp(s[f == u]) > 0]
         y = Y[i][:, m]
-        v = np.array([np.ptp(y[:, f == u], axis=1) > 0 for u in U])                       # families x copies
+        v = np.array([np.ptp(y[:, f == u], axis=1) > 1e-9 for u in U])                    # families x copies
         out["two"][i], out["varies"][i], out["both"][i] = len(seg), v.sum(0), v[[u in seg for u in U]].sum(0)
         if not seg:
             continue
         yc, sc = centre(y, f), centre(s, f)
         obs, p = yc @ sc, permuted(s, f, seg, n, rng_of(m))
-        out["P"][i] = (1 + (np.abs(yc @ p.T) >= np.abs(obs)[:, None] - 1e-9).sum(1)) / (n + 1)
+        near = 1e-10 * (np.abs(yc) @ np.abs(sc))                                           # equal up to rounding, on the scale of the values
+        out["P"][i] = (1 + (np.abs(yc @ p.T) >= (np.abs(obs) - near)[:, None]).sum(1)) / (n + 1)
         out["slope"][i] = obs / (sc @ sc)
     return out
 
@@ -91,6 +98,8 @@ def scores(M, given):
             S = {k.strip(): float(v) for k, v in (x.rsplit("=", 1) for x in given.split(","))}
         except ValueError:
             sys.exit("--scores: write class=number, joined by commas")
+        if len(S) != given.count(",") + 1 or not np.isfinite(list(S.values())).all():
+            sys.exit("--scores: every class once, with a finite number")
         miss = sorted(set(M["class"]) - set(S) - {""})
         if miss:
             sys.exit(f"--scores: class {miss[0]} of --members has no number")
@@ -98,6 +107,8 @@ def scores(M, given):
     v = pd.to_numeric(M["class"].replace("", np.nan), errors="coerce")
     if (v.isna() & (M["class"] != "")).any():
         sys.exit(f"--members: class {M['class'][v.isna() & (M['class'] != '')].iloc[0]} is no number: give --scores")
+    if np.isinf(v).any():
+        sys.exit("--members: a class must be a finite number")
     return v.astype(float)
 
 
@@ -112,6 +123,10 @@ def load(a):
             sys.exit(f"{n}: a row without {' / '.join(key)}")
         if d.duplicated(key).any():
             sys.exit(f"{n}: {' / '.join(d.loc[d.duplicated(key), key].iloc[0])} occurs twice")
+    for v, n in ((F.family, "--families: family"), (R.region, "--regions: region"), (C.contig, "--copies: contig"), (R.contig, "--regions: contig")):
+        bad = v[v.str.strip().str.lower().isin(MISSING) | ((v != "") & (v.str.strip() == ""))]
+        if len(bad):
+            sys.exit(f"{n} {bad.iloc[0]!r} is a word for a missing value, not a name: leave the cell empty")
     for d, n in ((C, "--copies"), (R, "--regions")):
         for c in ("start0", "end"):
             d[c] = number(d[c], f"{n} {c}")
@@ -148,9 +163,11 @@ def run_tests(C, R, M, X, F, permutations=9999, seed=1, min_copies=5, min_indivi
     T, G = [], []
     for r in R.itertuples():
         i = np.flatnonzero(C.readable.values & (C.contig == r.contig).values & (C.start0 >= r.start0).values & (C.end <= r.end).values)
+        over = C.readable.values & (C.contig == r.contig).values & (C.start0 < r.end).values & (C.end > r.start0).values
+        known = M[(M.region == r.region) & M.score.notna()].individual
         sc = pd.Series(ind).map(M[M.region == r.region].set_index("individual").score).values.astype(float)
         use = np.isfinite(sc) & (fam != "")
-        g = dict(region=r.region, contig=r.contig, start0=r.start0, end=r.end, copies_readable=len(i), individuals=int(use.sum()), left_out_no_class=int((~np.isfinite(sc)).sum()), left_out_no_family=int((np.isfinite(sc) & (fam == "")).sum()),
+        g = dict(region=r.region, contig=r.contig, start0=r.start0, end=r.end, copies_readable=len(i), copies_over_the_border=int(over.sum()) - len(i), individuals=int(use.sum()), left_out_no_class=int((~np.isfinite(sc)).sum()), left_out_no_family=int((np.isfinite(sc) & (fam == "")).sum()), left_out_no_cell=len(set(known) - set(ind)),
                  families=len(set(fam[use])), families_two_classes=sum(np.ptp(sc[use & (fam == u)]) > 0 for u in set(fam[use])))
         g["state"] = f"not_tested_fewer_than_{min_copies}_copies" if len(i) < min_copies else f"not_tested_fewer_than_{min_individuals}_individuals" if use.sum() < min_individuals else "not_tested_no_family_with_two_classes" if not g["families_two_classes"] else TESTED
         G.append(g)
@@ -168,16 +185,20 @@ def run_tests(C, R, M, X, F, permutations=9999, seed=1, min_copies=5, min_indivi
             if k not in memo:
                 memo[k] = rng_of(region, mask)
             return _Copy(memo[k])
-        a, b = (test(y, sc[use], fam[use], permutations, rng) for y in (L, S - med))
+        a, b, c = (test(y, sc[use], fam[use], permutations, rng) for y in (L, S - med, S))
         for x, j in enumerate(i):
             t = dict(region=r.region, copy_id=C.copy_id[j], group=C.group[j], contig=C.contig[j], start0=C.start0[j], end=C.end[j], individuals=a["individuals"][x], families_two_classes=a["two"][x], low=int(np.nansum(L[x])),
-                     state_low="not_measured" if not a["individuals"][x] else "not_tested_no_family_with_two_classes" if not a["two"][x] else "not_tested_low_never_varies_in_a_family" if not a["varies"][x] else TESTED,
-                     state_share="not_measured" if not b["individuals"][x] else "not_tested_no_family_with_two_classes" if not b["two"][x] else TESTED)
+                     state_low="not_measured" if not a["individuals"][x] else "not_tested_no_family_with_two_classes" if not a["two"][x] else "not_tested_low_never_varies_in_a_family" if not a["varies"][x] else TESTED)
+            for k, z in zip(SHARES, (b, c)):
+                t["state_" + k] = "not_measured" if not z["individuals"][x] else "not_tested_no_family_with_two_classes" if not z["two"][x] else f"not_tested_{k}_never_varies_in_a_family" if not z["varies"][x] else TESTED
             ok = t["state_low"] == TESTED
-            t.update(informative=("yes" if a["both"][x] else "no") if ok else "", low_change_per_class=a["slope"][x] if ok else np.nan, P_low=a["P"][x] if ok else np.nan, share_change_per_class=b["slope"][x], P_share=b["P"][x])
+            t.update(informative=("yes" if a["both"][x] else "no") if ok else "", low_change_per_class=a["slope"][x] if ok else np.nan, P_low=a["P"][x] if ok else np.nan)
+            for k, z in zip(SHARES, (b, c)):
+                on = t["state_" + k] == TESTED
+                t.update({k + "_change_per_class": z["slope"][x] if on else np.nan, "P_" + k: z["P"][x] if on else np.nan})
             for s in levels:
                 m = use & (sc == s)
-                k = "%g" % s
+                k = np.format_float_positional(s, trim="-")
                 w = m & np.isfinite(low[j])
                 t.update({"n_" + k: int(w.sum()), "low_" + k: int(np.nansum(low[j][w])), "share_" + k: np.nanmedian(share[j][m]) if np.isfinite(share[j][m]).any() else np.nan, "dosage_" + k: np.nanmedian(dose[j][m]) if np.isfinite(dose[j][m]).any() else np.nan})
             t["low_individuals"] = ",".join(np.array(ind)[use][L[x] == 1])
@@ -186,8 +207,8 @@ def run_tests(C, R, M, X, F, permutations=9999, seed=1, min_copies=5, min_indivi
     if len(T):
         n = T[T.low > 0].groupby(["region", "low_individuals"]).copy_id.transform("size")
         T["same_low_set"] = n.reindex(T.index).fillna(0).astype(int)
-        T.insert(T.columns.get_loc("P_low") + 1, "q_low", bh(T.P_low))
-        T.insert(T.columns.get_loc("P_share") + 1, "q_share", bh(T.P_share))
+        for k in ("low", *SHARES):
+            T.insert(T.columns.get_loc("P_" + k) + 1, "q_" + k, bh(T["P_" + k]))
     return T, pd.DataFrame(G)
 
 
@@ -199,7 +220,7 @@ def _Copy(g):
 
 def groups(T, fdr):
     out = []
-    for k in ("low", "share"):
+    for k in ("low", *SHARES):
         for g, x in T.groupby("group"):
             t = x[x["state_" + k] == TESTED]
             h = t[t["q_" + k] < fdr]
@@ -231,12 +252,19 @@ def cmd(a):
     T, G = run_tests(C, R, M, X, F, a.permutations, a.seed, a.min_copies, a.min_individuals)
     files = dict(copies=a.copies, regions=a.regions, members=a.members, cells=a.cells, families=a.families)
     run = Run("class-state-test", a.out, files, {k: v for k, v in vars(a).items() if k not in ("out", "mcmd", "cmd", *files)}, EXPERIMENTAL)
-    n = int((T.state_low == TESTED).sum()) if len(T) else 0
-    run.extra = [f"# smallest P possible {1 / (a.permutations + 1):.3g}; q_low over {n} tests, q_share over {int((T.state_share == TESTED).sum()) if len(T) else 0} tests, each one correction over all regions",
+    n, m, w = (int((T["state_" + k] == TESTED).sum()) if len(T) else 0 for k in ("low", *SHARES))
+    inside = np.zeros(len(C), bool)
+    for r in R.itertuples():
+        inside |= ((C.contig == r.contig) & (C.start0 >= r.start0) & (C.end <= r.end)).values
+    run.extra = [f"# smallest P possible {1 / (a.permutations + 1):.3g}; q_low over {n} tests, q_share over {m} tests, q_share_alone over {w} tests, each one correction over all regions",
                  "# not tested = no answer, not `no difference`; low = a missing or a diverged copy",
-                 "# a small P_share alone says that sequences differ between the classes, as they do in single-copy genes of the region: compare the groups"]
+                 f"# copies that are not readable: {int((~C.readable).sum())}; readable copies in no region: {int((C.readable & ~inside).sum())}",
+                 "# a small P_share says that sequences differ between the classes, as they do in single-copy genes of the region: compare the groups. It also becomes small for an unchanged copy when many other copies of the region change: compare P_share_alone"]
     run.write(G, "REGIONS.tsv")
-    if len(T):
+    if not len(T):                                                                        # an older table in the folder must not stand for this run
+        for name in ("TESTS.tsv", "GROUPS.tsv"):
+            run.write(pd.DataFrame(columns=["region", "copy_id"] if name == "TESTS.tsv" else ["value", "group"]), name, ["# no region was tested"])
+    else:
         S = groups(T, a.fdr)
         run.write(T.sort_values(["P_low", "P_share", "region", "copy_id"], na_position="last"), "TESTS.tsv")
         run.write(S, "GROUPS.tsv")
