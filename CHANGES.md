@@ -1,5 +1,10 @@
 # CHANGES: KWeave
 
+## 30 Dec 2026: a region without an expected count is left out above the line too (bug fix)
+
+- `estimate`, `calibrate`: observed words of a region whose expected count is 0 were added to the dosage while nothing was added below the line, so the dosage was too high. They are left out now,
+  as `pav` and the interval already did. Two stored tables with 1,291 and 5,812 regions in 30 fish hold no such region: no stored number there changes. Test: `test_interval_left_out.py`.
+
 ## 30 Dec 2026: interval of the word dosage corrected (METHOD CHANGE, approved by the author)
 
 - `estimate`, `calibrate`, `pav`: the 95 % interval is made by leaving out one region at a time, with t limits (regions - 1), lower limit not below 0. Before: regions resampled, which held the

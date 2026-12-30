@@ -161,6 +161,7 @@ def unit_estimate(num, den, rng=None, nb=1000, weights=None, min_expected_obs=No
     phase 1.3) and rng / weights are not used."""
     num = np.atleast_2d(np.asarray(num, float))
     den = np.atleast_2d(np.asarray(den, float))
+    num = np.where(den > 0, num, 0.0)                          # a region without an expected count is left out above the line too
     n_cells, n_reg = num.shape
     sd = den.sum(1)
     with np.errstate(invalid="ignore", divide="ignore"):
