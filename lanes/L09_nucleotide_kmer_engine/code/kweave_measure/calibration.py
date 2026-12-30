@@ -233,7 +233,7 @@ def simulate_counts(arch: Architecture, pool: ControlPool, sc: Scenario, fish_id
 
 
 def simulate(arch: Architecture, pool: ControlPool, sc: Scenario, draws, rng, boot=None, nb=1000, min_expected_obs=None,
-             read_len=READ_LEN, max_elements=1_500_000):
+             read_len=READ_LEN, max_elements=1_500_000, method="left-out"):
     """Simulate draws x n_fish pseudo-copies of `arch` under `sc`; estimate each with the lane rule (region resampling).
     Returns dict(est=unit_estimate result, truth, fish_idx, pattern=region pattern class). Cells are processed in chunks so
     that cells x regions x slots stays below max_elements."""
@@ -248,7 +248,7 @@ def simulate(arch: Architecture, pool: ControlPool, sc: Scenario, draws, rng, bo
         dens.append(de)
     num, den = np.concatenate(nums), np.concatenate(dens)
     # phase 1.1 (F3): independent resamplings per cell unless a shared matrix is passed explicitly
-    est = unit_estimate(num, den, rng=rng, nb=nb, weights=boot, min_expected_obs=min_expected_obs)
+    est = unit_estimate(num, den, rng=rng, nb=nb, weights=boot, min_expected_obs=min_expected_obs, method=method)
     pat = region_pattern_class(est["n_low"], est["n_mid"], est["n_high"], R)
     return dict(est=est, truth=sc.dosage, fish_idx=fish_idx, pattern=pat, num=num, den=den, cluster=arch.name)
 
@@ -347,7 +347,7 @@ class Accumulator:
         return out
 
 
-def lane_replica(reg_num, reg_den, sizes, draws, rng, nb=1000, min_expected_obs=None, per_fish_pick=False):
+def lane_replica(reg_num, reg_den, sizes, draws, rng, nb=1000, min_expected_obs=None, per_fish_pick=False, method="left-out"):
     """State rates of pseudo-units made of n regions drawn without replacement from a pool of precomputed control regions
     (reg_num, reg_den: fish x pool). The recipe of the lane calibrations (their region definition is the caller's)."""
     nF, nP = reg_num.shape
@@ -365,7 +365,7 @@ def lane_replica(reg_num, reg_den, sizes, draws, rng, nb=1000, min_expected_obs=
             else:
                 pick = rng.choice(nP, n, replace=False)
                 nu, de = reg_num[:, pick], reg_den[:, pick]
-            st = unit_estimate(nu, de, rng=rng, nb=nb, min_expected_obs=min_expected_obs)["state"]
+            st = unit_estimate(nu, de, rng=rng, nb=nb, min_expected_obs=min_expected_obs, method=method)["state"]
             for s in st:
                 cnt[s] = cnt.get(s, 0) + 1
             tot += st.size

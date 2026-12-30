@@ -258,8 +258,8 @@ def bic_calibration(x, seed=20261201, sims=1000):
 
 
 # ------------------------------------------------------------------------------------------------ PAV (s6_s7)
-def unit_stats(num, den, rng, nb=200):
-    """Ratio of sums over regions, region ratios, region bootstrap 95 % interval (regions resampled with replacement)."""
+def unit_stats(num, den, rng, nb=200, method="left-out"):
+    """Ratio of sums over regions, region ratios, 95 % interval: one region left out at a time (left-out) or regions resampled."""
     num, den = np.asarray(num, float), np.asarray(den, float)
     ok = den > 0
     num, den = num[ok], den[ok]
@@ -267,7 +267,10 @@ def unit_stats(num, den, rng, nb=200):
         return np.nan, np.nan, np.nan, num
     r = num.sum() / den.sum()
     rr = num / den
-    if nb:
+    if method == "left-out":
+        from .estimate import left_out
+        lo, hi = (float(x[0]) for x in left_out(num[None], den[None]))
+    elif nb:
         idx = rng.integers(0, num.size, (nb, num.size))
         b = num[idx].sum(1) / den[idx].sum(1)
         lo, hi = np.percentile(b, [2.5, 97.5])
@@ -302,7 +305,7 @@ PRESENT = {"pav": "supported presence", "kw01": "presence"}
 
 def false_absence(ctl_counts, ctl_expected, ctl_group, neg_counts, neg_expected, rng, region_sizes=(3, 5, 10),
                   words_per_region=10, draws=200, nb=100, cut=CUT, min_regions=MIN_REGIONS, state_rule="pav",
-                  min_expected_obs=30.0):
+                  min_expected_obs=30.0, method="left-out"):
     """Calibration of a state rule on one sample's own words (WL38 / L31 s6_s7 with the 'pav' rule; L130 s5 with the
     'kw01' rule). ctl_*: single-copy control words (count, expected depth, gene = region id); neg_*: NEG- absent words.
     Pseudo-units: n regions drawn without replacement from the control genes, `words_per_region` words per region;
@@ -329,13 +332,13 @@ def false_absence(ctl_counts, ctl_expected, ctl_group, neg_counts, neg_expected,
                              ("POS- synthetic half dosage (thinned 0.5)", rng.binomial(x.astype(np.int64), 0.5).astype(float))):
                 num = np.bincount(reg, weights=xv, minlength=nr)
                 den = np.bincount(reg, weights=ctl_expected[wi].astype(float), minlength=nr)
-                r, lo, hi, rr = unit_stats(num, den, rng, nb)
+                r, lo, hi, rr = unit_stats(num, den, rng, nb, method)
                 res[name].append(_state(state_rule, r, lo, hi, rr, nr, den.sum(), cut, min_regions, min_expected_obs))
             ni = rng.choice(neg_counts.size, nr * words_per_region, replace=False)
             reg = np.repeat(np.arange(nr), words_per_region)
             num = np.bincount(reg, weights=neg_counts[ni], minlength=nr)
             den = np.bincount(reg, weights=neg_expected[ni], minlength=nr)
-            r, lo, hi, rr = unit_stats(num, den, rng, nb)
+            r, lo, hi, rr = unit_stats(num, den, rng, nb, method)
             res["NEG- absent words"].append(_state(state_rule, r, lo, hi, rr, nr, den.sum(), cut, min_regions, min_expected_obs))
         for name, st in res.items():
             st = pd.Series(st)

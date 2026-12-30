@@ -280,10 +280,13 @@ def locus_table(est, value="estimate", target="target", sample="sample", family=
 
 
 # ------------------------------------------------------------------------------------------------ depth comments
-def rel_se_from_row(est, lo, hi, expected_obs=None):
+def rel_se_from_row(est, lo, hi, expected_obs=None, n_regions=None):
     """Relative standard error of an estimate: from its 95 % interval when given, else Poisson from the expected
     number of word observations (1 / sqrt(n))."""
     if np.isfinite(lo) and np.isfinite(hi) and est > 0:
+        if n_regions is not None and np.isfinite(n_regions) and n_regions >= 2:      # t limits; the lower one may be cut at 0
+            from scipy.stats import t as student
+            return (hi - est) / (student.ppf(0.975, int(n_regions) - 1) * est), "interval (one region left out, t limits)"
         return (hi - lo) / (2 * 1.96 * est), "interval (region bootstrap)"
     if expected_obs is not None and np.isfinite(expected_obs) and expected_obs > 0:
         return 1.0 / np.sqrt(expected_obs), "Poisson (expected word observations)"
@@ -309,7 +312,7 @@ def depth_comments(est, value="estimate", target="target", sample="sample", cont
         L = pd.to_numeric(pd.Series([r.get(lo, np.nan)]), errors="coerce").iloc[0]
         H = pd.to_numeric(pd.Series([r.get(hi, np.nan)]), errors="coerce").iloc[0]
         xo = pd.to_numeric(pd.Series([r.get(expected_obs, np.nan)]), errors="coerce").iloc[0]
-        rse, basis = rel_se_from_row(v, L, H, xo)
+        rse, basis = rel_se_from_row(v, L, H, xo, pd.to_numeric(pd.Series([r.get("interval_regions", np.nan)]), errors="coerce").iloc[0])
         testable = bool(np.isfinite(d) and d >= min_control_depth)
         st = r.get(state, "")
         if not testable and (not np.isfinite(v) or v < low_cut):

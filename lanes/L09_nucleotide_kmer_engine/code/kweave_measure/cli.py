@@ -199,7 +199,7 @@ def cmd_estimate(args):
         den = d.pivot_table(index="sample", columns="region", values="den", aggfunc="sum").reindex(index=samples, columns=regs)
         seeds = [E.cell_seed(args.seed, loc, unit, s, args.k, args.variant) for s in samples]
         r = E.unit_estimate(num.fillna(0).to_numpy(), den.fillna(0).to_numpy(), nb=args.nb, min_expected_obs=args.min_expected_obs,
-                            cut=args.cut, presence_point=args.presence_point, min_regions=args.min_regions, cell_seeds=seeds)
+                            cut=args.cut, presence_point=args.presence_point, min_regions=args.min_regions, cell_seeds=seeds, method=args.interval)
         pat = E.region_pattern_class(r["n_low"], r["n_mid"], r["n_high"], r["n_regions"])
         cdep = d.groupby("sample")["control_depth"].median().reindex(samples) if "control_depth" in d.columns else pd.Series(np.nan, index=samples)
         for i, s in enumerate(samples):
@@ -215,14 +215,17 @@ def cmd_estimate(args):
     out = pd.DataFrame(rows)
     run = Run("estimate", args.out, dict(regions=args.regions, groups=args.groups, sampling=args.sampling, confounders=args.confounders),
               dict(nb=args.nb, base_seed=args.seed, k=args.k, variant=args.variant, cut=args.cut, presence_point=args.presence_point,
-                   min_regions=args.min_regions, min_expected_obs=args.min_expected_obs,
-                   sampling_of_the_bootstrap="unit = region; n = number of regions of the unit; rule = resampling with replacement, "
-                                             f"{args.nb} draws; seed = [base_seed, first 8 bytes of sha256('locus|unit|sample|k|variant')]"),
+                   min_regions=args.min_regions, min_expected_obs=args.min_expected_obs, interval=args.interval,
+                   sampling_of_the_interval="unit = region; n = number of regions of the unit; rule = " + (
+                       "one region left out at a time, t limits" if args.interval == "left-out" else "resampling with replacement, "
+                       f"{args.nb} draws; seed = [base_seed, first 8 bytes of sha256('locus|unit|sample|k|variant')]")),
               EXPERIMENTAL)
     run.extra = ["# states: presence / low / absent / ambiguous / insufficient coverage / not resolvable; 'absent' = reference words "
                  "not observed, never a deletion call"]
     run.write(out, "UNIT_ESTIMATES.tsv")
     e2 = out.rename(columns={"dosage": "estimate", "unit": "target", "expected_obs_at_half": "expected_obs"})
+    if args.interval == "left-out":
+        e2["interval_regions"] = e2.n_regions
     _common_report(run, e2, args, "estimate", "target", "sample", controls_tbl=_read(args.control_estimates))
     run.close()
     print(out.state.value_counts().to_string())
@@ -263,7 +266,7 @@ def cmd_calibrate(args):
                 for dv in dos:
                     sc = C.Scenario(dosage=dv, coverage=cov, model=model)
                     try:
-                        res = C.simulate(A, pool, sc, args.draws, rng, nb=args.nb, min_expected_obs=args.min_expected_obs,
+                        res = C.simulate(A, pool, sc, args.draws, rng, nb=args.nb, method=args.interval, min_expected_obs=args.min_expected_obs,
                                          read_len=args.read_length)
                     except ValueError as e:
                         sys.exit(f"calibrate: {e} (architecture {A.name}, dosage {dv}): give more control / NEG- words "
@@ -277,7 +280,7 @@ def cmd_calibrate(args):
                                 calibration_slope=b[0], calibration_intercept=b[1], n_dosage_levels_in_fit=int(ok.sum())))
     grid = pd.DataFrame(acc.rows(["locus", "architecture", "n_regions_bin", "correlation_model", "coverage_factor", "true_dosage"]))
     run = Run("calibrate", args.out, dict(controls=args.controls, neg=args.neg, architectures=args.architectures),
-              dict(k=args.k, read_length=args.read_length, dosages=dos, coverage=covs, models=models, draws=args.draws, nb=args.nb,
+              dict(interval=args.interval, k=args.k, read_length=args.read_length, dosages=dos, coverage=covs, models=models, draws=args.draws, nb=args.nb,
                    seed=args.seed, recentre=not args.no_recentre, min_expected_obs=args.min_expected_obs,
                    sampling="pseudo-copies: for every individual, `draws` pseudo-copies per architecture and scenario; control words "
                             "drawn without replacement from a shuffled pool (one numpy default_rng(seed) for the run); binomial thinning"),
@@ -617,6 +620,8 @@ def build_parser():
     p.add_argument("--locus", required=True); p.add_argument("--k", type=int, required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("estimate", help="unit dosage, keyed per-cell region bootstrap, states (KW01 estimates)")
     p.add_argument("--regions", required=True); p.add_argument("--locus"); p.add_argument("--k", type=int, default=31)
+    p.add_argument("--interval", choices=("left-out", "resample"), default="left-out", help="left-out: one region left out at a time, "
+                   "t limits; resample: regions drawn again (earlier rule, too narrow under about 20 regions)")
     p.add_argument("--variant", default="copy_level"); p.add_argument("--nb", type=int, default=1000)
     p.add_argument("--seed", type=int, default=20261206); p.add_argument("--cut", type=float, default=0.25)
     p.add_argument("--presence-point", dest="presence_point", type=float, default=0.75)
@@ -628,6 +633,8 @@ def build_parser():
     p.add_argument("--k", type=int, default=31); p.add_argument("--read-length", dest="read_length", type=int, default=134)
     p.add_argument("--dosages", default="0,0.25,0.5,0.75,1,1.5,2"); p.add_argument("--coverage", default="1,0.5")
     p.add_argument("--models", default="CORR_BLOCK,INDEP_WORDS"); p.add_argument("--draws", type=int, default=20)
+    p.add_argument("--interval", choices=("left-out", "resample"), default="left-out", help="left-out: one region left out at a time, "
+                   "t limits; resample: regions drawn again (earlier rule, too narrow under about 20 regions)")
     p.add_argument("--nb", type=int, default=200); p.add_argument("--seed", type=int, default=20261206)
     p.add_argument("--min-expected-obs", dest="min_expected_obs", type=float, default=30.0)
     p.add_argument("--no-recentre", dest="no_recentre", action="store_true"); p.add_argument("--out", required=True)

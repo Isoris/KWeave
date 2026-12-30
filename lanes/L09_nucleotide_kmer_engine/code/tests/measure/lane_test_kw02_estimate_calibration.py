@@ -265,7 +265,7 @@ class TestPhase11(unittest.TestCase):
         rng = np.random.default_rng(3)
         row = rng.gamma(4.0, 0.25, 12)
         num, den = np.tile(row, (50, 1)), np.ones((50, 12))
-        e = E.unit_estimate(num, den, rng=np.random.default_rng(1), nb=200)
+        e = E.unit_estimate(num, den, rng=np.random.default_rng(1), nb=200, method="resample")
         self.assertGreater(np.unique(e["lo"]).size, 40)              # identical cells, different draws
         shared = E.unit_estimate(num, den, weights=E.boot_weights(12, 200, np.random.default_rng(1)))
         self.assertEqual(np.unique(shared["lo"]).size, 1)            # the phase 1 behaviour: one matrix for all cells

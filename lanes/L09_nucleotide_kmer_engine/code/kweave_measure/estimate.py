@@ -4,7 +4,9 @@ A unit (copy, equivalence class, group) in a sample has a numerator and a denomi
     num[region] = sum over the unit's words in the region of read count / multiplicity (or count, with the multiplicity in den)
     den[region] = sum over the same words of the expected single-copy control depth
 dosage = sum(num) / sum(den)   (1 = reference dosage on both homologues, 0.5 = on one)
-interval = 2.5 / 97.5 % of the ratio of sums over regions resampled with replacement (the REGION is the unit).
+interval = one region left out at a time, t limits (regions - 1), lower limit not below 0 (the REGION is the unit).
+method="resample" is the earlier rule (2.5 / 97.5 % of the ratio over regions drawn with replacement): it holds the true dosage in
+71 % of planted units with 3 regions and 92 % with 10; kept to reproduce stored tables and whenever `weights` are passed.
 Phase 1.1 (verifier finding F3): every cell (unit x sample, or pseudo-copy) draws its OWN resamplings. One resampling
 matrix shared by many cells couples their interval errors; it is used only when a caller passes `weights` explicitly.
 
@@ -23,6 +25,7 @@ import hashlib
 import warnings
 
 import numpy as np
+from scipy.stats import t as student
 
 CUT = 0.25
 PRESENCE_POINT = 0.75
@@ -90,6 +93,21 @@ def boot_per_cell(num, den, nb, rng, max_elements=3_000_000):
     return lo, hi
 
 
+def left_out(num, den):
+    """95 % limits of sum(num) / sum(den) with one region left out at a time. num, den: (cells, regions). Regions without a
+    denominator do not count; fewer than 2 with one: no interval."""
+    num, den = np.asarray(num, float), np.asarray(den, float)
+    use = den > 0
+    n = use.sum(1)
+    sn, sd = np.where(use, num, 0).sum(1), np.where(use, den, 0).sum(1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r = sn / sd
+        part = (sn[:, None] - num) / (sd[:, None] - den)
+        v = (n - 1) / n * np.where(use, (part - r[:, None]) ** 2, 0).sum(1)
+        h = np.where(n >= 2, student.ppf(0.975, np.maximum(n - 1, 1)) * np.sqrt(v), np.nan)
+    return np.maximum(r - h, 0), r + h
+
+
 def cell_seed(base_seed, *key):
     """Seed of ONE cell (phase 1.3): [base_seed, h], h = first 8 bytes (big-endian) of sha256 of 'k1|k2|...'.
     Stable across runs, platforms and cell order; pass it to numpy.random.default_rng."""
@@ -132,10 +150,11 @@ def state_reading(state, pattern):
 
 
 def unit_estimate(num, den, rng=None, nb=1000, weights=None, min_expected_obs=None, cut=CUT,
-                  presence_point=PRESENCE_POINT, min_regions=MIN_REGIONS, cell_seeds=None):
+                  presence_point=PRESENCE_POINT, min_regions=MIN_REGIONS, cell_seeds=None, method="left-out"):
     """num, den: (cells, regions). One row = one unit in one sample (or one simulated pseudo-copy).
     Returns dict of arrays over cells: dosage, lo, hi, n_low (regions with ratio < cut), n_mid, n_high
     (regions >= presence_point), exp_half (0.5 * sum den), state; and n_regions (scalar).
+    method: left-out (default) | resample. nb, rng, cell_seeds and weights belong to resample only.
     weights: optional (nb, regions) resampling-count matrix (boot_weights) SHARED by all cells (tests, phase 1 behaviour);
     default: independent resamplings per cell drawn from rng (boot_per_cell).
     cell_seeds: optional list of one seed per cell (cell_seed); then every cell has its own generator (boot_keyed,
@@ -151,7 +170,9 @@ def unit_estimate(num, den, rng=None, nb=1000, weights=None, min_expected_obs=No
     n_high = np.nansum(rr >= presence_point, axis=1) if n_reg else np.zeros(n_cells, int)
     n_mid = (np.isfinite(rr).sum(1) - n_low - n_high) if n_reg else np.zeros(n_cells, int)
     if n_reg >= 2:
-        if cell_seeds is not None:
+        if method == "left-out" and weights is None:
+            lo, hi = left_out(num, den)
+        elif cell_seeds is not None:
             lo, hi = boot_keyed(num, den, nb, cell_seeds)
         elif weights is None:
             if rng is None:

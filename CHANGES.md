@@ -1,5 +1,12 @@
 # CHANGES: KWeave
 
+## 30 Dec 2026: interval of the word dosage corrected (METHOD CHANGE, approved by the author)
+
+- `estimate`, `calibrate`, `pav`: the 95 % interval is made by leaving out one region at a time, with t limits (regions - 1), lower limit not below 0. Before: regions resampled, which held the
+  true dosage in 72 % (3 regions), 82 % (5), 89 % (10), 92 % (20) of planted units; now 94 to 95 %. The dosage does not change. States do: a unit whose interval reaches the cut becomes `ambiguous`.
+  Half dosage on 3 regions is found in 50 % (before 97 %), on 5 regions in 93 %, from 8 regions in all.
+- `--interval resample` gives the earlier interval, to reproduce stored tables.
+
 Entries up to 2026-12-01 = one sync from the WL12 lanes each (`tools/sync_from_lanes.py`; file-by-file provenance with
 sha256: `SYNC_MANIFEST.tsv`; code copied unchanged). Since the branch `review-2026-12-08` the files listed in `REPO_ONLY`
 of the sync tool are written in this repository; every other file under `lanes/` is still a lane copy.

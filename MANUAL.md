@@ -591,7 +591,7 @@ equivalents relative to the reference, never copy numbers.
 |---|---|---|---|
 | `controls` | target table | `CONTROLS_INVENTORY.tsv`, `CONTROL_PLAN.tsv` | WL51 / WL57 / WL01 |
 | `identifiability` | words (word, region), incidence (word, copy, mult) [, spans, sets] | marker resolution matrix and summary, equivalence classes, leave-copy-out / leave-set-out | WL57 KW01 |
-| `estimate` | regions (unit, sample, region, num, den [, locus, control_depth]) | `UNIT_ESTIMATES.tsv` (dosage, 95 % region-bootstrap interval, state, reading) | WL57 KW01 |
+| `estimate` | regions (unit, sample, region, num, den [, locus, control_depth]) | `UNIT_ESTIMATES.tsv` (dosage, 95 % interval with one region left out at a time, state, reading) | WL57 KW01 |
 | `calibrate` | control word counts, NEG- word counts, architectures | sensitivity grid, dosage calibration, `CALIBRATION_RECORD.json` (your own run; KWeave ships no calibration) | WL57 KW02 |
 | `passport` | identifiability summary, gate table, control plan [, calibration record] | library passport with release state | WL57 KW03 / KW07 |
 | `evidence` | measurements (object_id, channel, sample, dosage, lo, hi, state, n_regions, n_words), channels | multi-marker evidence, combined status (named states, never averaged), dependency | WL58 A |

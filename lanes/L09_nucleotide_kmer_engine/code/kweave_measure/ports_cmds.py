@@ -145,6 +145,8 @@ def _add_cohort(sub, report_args):
     p.add_argument("--controls", help="control words: sample, word, gene, count, expected (POS- of the calibration)")
     p.add_argument("--neg", help="NEG- absent words: sample, word, count, expected")
     p.add_argument("--cut", type=float, default=0.25); p.add_argument("--min-regions", dest="min_regions", type=int, default=3)
+    p.add_argument("--interval", choices=("left-out", "resample"), default="left-out", help="left-out: one region left out at a time, "
+                   "t limits; resample: regions drawn again (earlier rule, too narrow under about 20 regions)")
     p.add_argument("--nb", type=int, default=200); p.add_argument("--draws", type=int, default=200)
     p.add_argument("--seed", type=int, default=20261201)
     p.add_argument("--state-rule", dest="state_rule", default="pav", choices=["pav", "kw01"],
@@ -210,7 +212,7 @@ def cmd_pav(args):
         seed = E.cell_seed(args.seed, q, u, s, args.cut, "pav")
         rng = np.random.default_rng(seed)
         g = d.groupby("region")[["num", "den"]].sum()
-        r, lo, hi, rr = CA.unit_stats(g.num.to_numpy(), g.den.to_numpy(), rng, args.nb)
+        r, lo, hi, rr = CA.unit_stats(g.num.to_numpy(), g.den.to_numpy(), rng, args.nb, args.interval)
         rows.append(dict(setting=q, unit=u, sample=s, n_regions=int((g.den > 0).sum()), dosage=r, lo=lo, hi=hi,
                          n_regions_below_cut=int((np.asarray(rr) < args.cut).sum()),
                          pav_state=CA.pav_state(r, lo, hi, rr, int((g.den > 0).sum()), args.cut, args.min_regions),
@@ -219,8 +221,8 @@ def cmd_pav(args):
                          cell_seed=f"{args.seed}|{q}|{u}|{s}|{args.cut}|pav"))
     out = pd.DataFrame(rows)
     run = Run("pav", args.out, dict(regions=args.regions, controls=args.controls, neg=args.neg, groups=args.groups),
-              dict(cut=args.cut, min_regions=args.min_regions, nb=args.nb, draws=args.draws, seed=args.seed,
-                   sampling="regions resampled with replacement (nb draws), seed per cell = [seed, sha256(setting|unit|sample|cut|pav)]; "
+              dict(interval=args.interval, cut=args.cut, min_regions=args.min_regions, nb=args.nb, draws=args.draws, seed=args.seed,
+                   sampling="interval: one region left out at a time, t limits, or (--interval resample) regions resampled with replacement (nb draws), seed per cell = [seed, sha256(setting|unit|sample|cut|pav)]; "
                             "calibration: pseudo-units drawn without replacement from the control genes (draws per size)"),
               EXPERIMENTAL)
     run.extra = ["# 'supported absence' = reference words not observed in that sample; never a deletion call",
@@ -233,7 +235,7 @@ def cmd_pav(args):
             cs, ns = c[c["sample"].astype(str) == s], n[n["sample"].astype(str) == s]
             rng = np.random.default_rng(E.cell_seed(args.seed, "false_absence", s))
             t = CA.false_absence(cs["count"].to_numpy(), cs["expected"].to_numpy(), cs["gene"].astype(str).to_numpy(),
-                                 ns["count"].to_numpy(), ns["expected"].to_numpy(), rng, draws=args.draws, cut=args.cut,
+                                 ns["count"].to_numpy(), ns["expected"].to_numpy(), rng, draws=args.draws, cut=args.cut, method=args.interval,
                                  min_regions=args.min_regions, state_rule=args.state_rule,
                                  min_expected_obs=args.min_expected_obs)
             t.insert(0, "sample", s)
