@@ -39,7 +39,7 @@ def class_state(tmp, few):
 
 def containment(tmp, few):
     a = MM._rel(tmp)
-    return [str(x) for x in a[:-1]] + ["15" if few else "200"], "RELATIONSHIPS_containment.tsv", ["share_null_ge_observed", "null_mean"]
+    return [str(x) for x in a[:-1]] + ["15" if few else "200"], "RELATIONSHIPS_containment.tsv", ["share_null_ge_observed", "null_mean", "P"]
 
 
 def cohort(tmp, few):
@@ -50,7 +50,7 @@ def cohort(tmp, few):
 CASES = [(low_call, [0.95, 2.1, 13.25, 12.7], ["region pattern, q_region and q_word: WARNING: too few random draws (19)", "inheritance, smaller of P_count and P_dosage", "COLOWNESS"]),
          (variable, [44.5245901639, 47.736318408], ["q_excess (each single-copy control is one draw): WARNING: too few random draws (60)", "q_family: WARNING: too few random draws (200)"]),
          (class_state, [0.66, 3.15, 2.71], ["q_share: WARNING: too few random draws (99)"]),
-         (containment, [0.0666666667, 0.8365740741], ["share_null_ge_observed read as P"]), (cohort, [0.2], ["p_parametric of the NEG- cells: WARNING: too few random draws (9)"])]
+         (containment, [0.0666666667, 0.8365740741, 2 / 16], ["containment, P: WARNING"]), (cohort, [0.2], ["p_parametric of the NEG- cells: WARNING: too few random draws (9)"])]
 
 
 @pytest.mark.parametrize("case, stored, texts", CASES, ids=[c[0].__name__ for c in CASES])

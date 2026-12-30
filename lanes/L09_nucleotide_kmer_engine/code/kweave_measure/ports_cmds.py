@@ -68,7 +68,7 @@ def cmd_relationships(args):
     if "containment" in out and out["containment"].share_null_ge_observed.notna().all():
         n = d["sample"].astype(str).drop_duplicates().map(groups).value_counts()
         nA, nB = (int(n.get(x, 0)) for x in names)
-        run.warn_draws(args.permutations, 1, math.comb(nA + nB, nA), corrected=False, what="containment, share_null_ge_observed read as P = (1 + k) / (permutations + 1)")
+        run.warn_draws(args.permutations, 1, math.comb(nA + nB, nA), corrected=False, what="containment, P")
     for k, t in out.items():
         t = t.copy()
         t.insert(0, "number_state", label)

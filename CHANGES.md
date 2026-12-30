@@ -1,5 +1,10 @@
 # CHANGES: KWeave
 
+## 31 Dec 2026: P values that could be 0 (bug fix)
+
+- `relationships`: `RELATIONSHIPS_containment.tsv` has a new column `P` = (1 + permutations at least as large) / (permutations + 1). `share_null_ge_observed` stays a share and can be 0; it is not a P value.
+- family bootstrap in `w11.py` (no command uses it): (1 + count) / (draws + 1) instead of count / draws.
+
 ## 31 Dec 2026: warning when the random draws are too few
 
 - `measure low-call`, `variable-copies`, `class-state-test`, `relationships`, `cohort-audit`: a P from random draws cannot be smaller than 1 / (draws + 1). When this smallest P is too large for one test alone

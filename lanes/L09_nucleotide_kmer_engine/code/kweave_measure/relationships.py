@@ -100,6 +100,7 @@ def containment(St, y, absent=ABSENT_DEFAULT, n_perm=2000, seed=20261206):
     return dict(containment=obs, n_contained_pairs=n_hit, n_pairs=n_pair, null_mean=float(np.nanmean(null)),
                 null_p05=float(np.nanpercentile(null, 5)), null_p95=float(np.nanpercentile(null, 95)),
                 share_null_ge_observed=float(np.nanmean(null >= obs)) if np.isfinite(obs) else np.nan,
+                P=(1 + int((null >= obs).sum())) / (n_perm + 1) if np.isfinite(obs) else np.nan,
                 degenerate=bool(per_group[1]["n_with_any_absence"] == 0),
                 per_group=per_group)
 
@@ -167,7 +168,7 @@ def run(dos: pd.DataFrame, groups: dict, group_names, train=None, layers=None, l
         c = containment(St, y, absent, n_perm, seed)
         out["containment"] = pd.DataFrame([dict(group_A=a, group_B=b, containment_of_B_absences_in_A=c["containment"],
                                                 n_contained_pairs=c["n_contained_pairs"], n_pairs=c["n_pairs"], null_mean=c["null_mean"],
-                                                null_p05=c["null_p05"], null_p95=c["null_p95"], share_null_ge_observed=c["share_null_ge_observed"],
+                                                null_p05=c["null_p05"], null_p95=c["null_p95"], share_null_ge_observed=c["share_null_ge_observed"], P=c["P"],
                                                 degenerate_no_absence_in_B=c["degenerate"],
                                                 individuals_A_with_absence=c["per_group"][0]["n_with_any_absence"],
                                                 individuals_B_with_absence=c["per_group"][1]["n_with_any_absence"],

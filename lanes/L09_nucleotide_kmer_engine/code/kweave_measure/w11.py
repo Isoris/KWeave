@@ -176,7 +176,7 @@ def wild_cluster_p(Y, g, fam_rows, rng, n_boot=1999, chunk=200):
             ts = bs / ses
         ge += (np.abs(ts) >= np.abs(t_obs)[None, :] - 1e-12).sum(0)
         done += B
-    p_w = np.where(np.isfinite(t_obs), ge / n_boot, np.nan)
+    p_w = np.where(np.isfinite(t_obs), (1 + ge) / (n_boot + 1), np.nan)
     p_t = 2 * stats.t.sf(np.abs(t_obs), G - 1)
     return dict(effect=b, se=se, t_obs=t_obs, p_wild=p_w, p_cr1_t=p_t, n_fish=n, n_families=G)
 
