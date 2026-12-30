@@ -250,6 +250,11 @@ def cmd(a):
     run = Run("low-call", a.out, dict(targets=a.targets, cells=a.cells, words=a.words, control_words=a.control_words, alternatives=a.alternatives, groups=a.groups),
               {k: v for k, v in vars(a).items() if k not in ("out", "mcmd", "targets", "cells", "words", "control_words", "alternatives", "groups", "cmd")}, EXPERIMENTAL)
     run.extra = ["# a low call is a call of the declared rule, not a deletion; no table here assigns a mechanism", "# P values: smallest possible value 1 / (draws + 1)"]
+    if "consistent_inheritance" in L:
+        n_, y_ = int((~L.consistent_inheritance.str.startswith("not testable")).sum()), int((L.consistent_inheritance == "yes").sum())
+        run.extra.append(f"# inheritance: {y_} of {n_} testable low calls are 'yes'; about {.05 * n_:.3g} would be 'yes' by chance (measured with exchanged families: INHERITANCE_CONTROLS). In small families 'yes' means not excluded")
+    if "CONTROL_COPY_RATE" in out:
+        run.extra.append("# clusters: quote the rate per copy (q_copy, q_up95), not per copy and sample: low calls recur in the same copies, so the cells are not independent")
     tested = lambda c, t=L: int(t[c].notna().sum()) if c in t else 0
     run.warn_draws(a.null_draws, tested("P_region"), alpha=.05 * STRICT, what="region pattern, q_region and q_word")
     if tested("share_P_le_0_01", out.get("REGION_PATTERN_CONTROLS", L)):

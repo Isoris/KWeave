@@ -556,7 +556,7 @@ def fake_family_rate(low, dosage, family, block=None, seed=20261222, B=500, reps
 def colowness(low, contig, seed=20261222, draws=1000, trades=600):
     """locus or sample? Mean Jaccard overlap of the low samples of a target with those of targets on other sequences, against (A) curveball
     draws that keep the low count of every target and sample (Strona et al. 2014), (B) samples redrawn uniformly.
-    P values are per target, not corrected. no_shared_sample_pattern_found = neither test is below 0.05: not evidence for an effect of the locus."""
+    P values are per target, not corrected; locus_or_sample reads them at 0.05, so about 5 % of the testable targets carry a pattern label by chance. q = BH over the testable targets. no_shared_sample_pattern_found = neither test is below 0.05: not evidence for an effect of the locus."""
     rows = np.flatnonzero(low.sum(1) > 0)
     L = low[rows].astype(np.float32)
     nr, nF = L.sum(1), low.shape[1]
@@ -593,7 +593,8 @@ def colowness(low, contig, seed=20261222, draws=1000, trades=600):
     PA, PB = (1 + gA) / (draws + 1), (1 + gB) / (draws + 1)
     test = (nr >= 2) & (nr < .9 * nF) & (other.sum(1) > 0)
     st = np.where(~test, "not testable", np.where(PA < .05, "shared_pattern", np.where(PB < .05, "sample_effect", "no_shared_sample_pattern_found")))
-    return pd.DataFrame(dict(target_index=rows, low_samples=nr.astype(int), mean_jaccard_other_sequences=J, P_degree_preserving=PA, P_uniform_samples=PB, locus_or_sample=st))
+    return pd.DataFrame(dict(target_index=rows, low_samples=nr.astype(int), mean_jaccard_other_sequences=J, P_degree_preserving=PA, P_uniform_samples=PB,
+                             q_degree_preserving=bh(np.where(test, PA, np.nan)), q_uniform_samples=bh(np.where(test, PB, np.nan)), locus_or_sample=st))
 
 
 # ------------------------------------------------------------------------------------------------ C3-C5 clusters
