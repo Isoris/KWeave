@@ -40,7 +40,8 @@ REPO_ONLY = {
     "L09": ["nkmer/result_state.py", "nkmer/gate_controls.py", "nkmer/followup.py", "nkmer/report.py", "nkmer/export.py", "nkmer/maturity.py", "tests/test_maturity.py",
             "nkmer/__init__.py", "nkmer_cli.py", "tests/test_wl70_c11_c19.py", "tests/test_wl70_result_state.py",
             "tests/test_followup.py", "tests/test_report_states.py", "tests/test_export.py",
-            "pilot/wl70_gate_c11_c19.py", "pilot/c19_f1_longread_pass.py", "pilot/wl70_md5_inventory.py"],
+            "pilot/wl70_gate_c11_c19.py", "pilot/c19_f1_longread_pass.py", "pilot/wl70_md5_inventory.py",
+            "kweave_measure/drawcheck.py", "tests/test_drawcheck.py", "tests/test_draw_warnings.py"],
 }
 MAX_BYTES = 5 * 1024 * 1024
 SECRET_PATTERNS = [r"api[_-]?key\s*[=:]", r"passw(or)?d\s*[=:]", r"\bsecret\s*[=:]", r"\btoken\s*[=:]\s*['\"][A-Za-z0-9]",

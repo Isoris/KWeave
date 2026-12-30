@@ -86,6 +86,14 @@ def _between(Z, code, k):
     return ((Z @ H) ** 2 / H.sum(0)).sum(1)
 
 
+def orderings(label, block=None):
+    """number of different ways to give the labels to the samples (inside the blocks): no permutation P can be smaller than 1 / this"""
+    from math import factorial, prod
+    label, block = [str(x) for x in label], [0] * len(label) if block is None else list(block)
+    parts = [[x for x, b in zip(label, block) if b == c] for c in dict.fromkeys(block)]
+    return prod(factorial(len(p)) // prod(factorial(p.count(x)) for x in set(p)) for p in parts)
+
+
 def families(D, fam, block, rng, permutations=2000):
     """omega squared of the families and permutation P. A missing cell takes the mean of its target (adds no signal)."""
     m = np.nanmean(D, axis=1, keepdims=True)

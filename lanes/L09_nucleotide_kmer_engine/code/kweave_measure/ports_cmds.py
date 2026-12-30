@@ -2,6 +2,7 @@
 L130 unit words, WL01 array words (k-mer side). Registered into `measure` through ports.register."""
 from __future__ import annotations
 
+import math
 import os
 import sys
 
@@ -64,6 +65,10 @@ def cmd_relationships(args):
     s, _ = DF.sampling_statement(_read(args.sampling), d["sample"].astype(str), [fam.get(x, "") for x in d["sample"].astype(str)])
     run.extra = [f"# number state: {label} ({why})", f"# sampling: {s}",
                  "# readings are descriptive: containment of absence patterns is not ancestry; classifier separation is not function"]
+    if "containment" in out and out["containment"].share_null_ge_observed.notna().all():
+        n = d["sample"].astype(str).drop_duplicates().map(groups).value_counts()
+        nA, nB = (int(n.get(x, 0)) for x in names)
+        run.warn_draws(args.permutations, 1, math.comb(nA + nB, nA), corrected=False, what="containment, share_null_ge_observed read as P = (1 + k) / (permutations + 1)")
     for k, t in out.items():
         t = t.copy()
         t.insert(0, "number_state", label)
@@ -191,6 +196,7 @@ def cmd_cohort(args):
     run.write(memb, "MIXTURE_membership.tsv")
     run.write(CA.persistence(Mc, args.primary, seed=args.seed), "MIXTURE_persistence_over_settings.tsv")
     if args.sims:
+        run.warn_draws(args.sims, 1, corrected=False, what="p_parametric of the NEG- cells")
         run.write(CA.bic_calibration(x, seed=args.seed, sims=args.sims), "MIXTURE_NEG_POS_calibration.tsv",
                   extra=["# each cell judged alone; NEG- rule: rate <= 0.05, POS- rule: rate >= 0.80 (lane rules)"])
     e = t[t.setting == args.primary].rename(columns={args.target_col: "target"}) if args.target_col in t.columns else \

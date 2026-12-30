@@ -1,5 +1,11 @@
 # CHANGES: KWeave
 
+## 31 Dec 2026: warning when the random draws are too few
+
+- `measure low-call`, `variable-copies`, `class-state-test`, `relationships`, `cohort-audit`: a P from random draws cannot be smaller than 1 / (draws + 1). When this smallest P is too large for one test alone
+  to pass, after the correction where there is one, a warning is printed on standard error and stands in the header of every table of the run, with the number of draws that is enough. It also warns when the
+  groups allow too few different arrangements; more draws do not help then. No P, q, state or default changes. The rule is in `kweave_measure/drawcheck.py`, the same file in every tool.
+
 ## 30 Dec 2026: low calls without a shared sample pattern are no longer called a locus effect (label)
 
 - `COLOWNESS.tsv`, column `locus_or_sample`: `locus_effect` is now `no_shared_sample_pattern_found`. The state means that neither test is below 0.05; random low calls got it in 93 % of the targets.

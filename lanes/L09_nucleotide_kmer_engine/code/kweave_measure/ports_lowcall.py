@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 
 from . import lowcall as LC, ports
-from .runrecord import Run
+from .runrecord import STRICT, Run
+from .variability import orderings
 
 EXPERIMENTAL = "[EXPERIMENTAL]"
 
@@ -249,6 +250,19 @@ def cmd(a):
     run = Run("low-call", a.out, dict(targets=a.targets, cells=a.cells, words=a.words, control_words=a.control_words, alternatives=a.alternatives, groups=a.groups),
               {k: v for k, v in vars(a).items() if k not in ("out", "mcmd", "targets", "cells", "words", "control_words", "alternatives", "groups", "cmd")}, EXPERIMENTAL)
     run.extra = ["# a low call is a call of the declared rule, not a deletion; no table here assigns a mechanism", "# P values: smallest possible value 1 / (draws + 1)"]
+    tested = lambda c, t=L: int(t[c].notna().sum()) if c in t else 0
+    run.warn_draws(a.null_draws, tested("P_region"), alpha=.05 * STRICT, what="region pattern, q_region and q_word")
+    if tested("share_P_le_0_01", out.get("REGION_PATTERN_CONTROLS", L)):
+        run.warn_draws(a.null_draws, 1, alpha=.01, corrected=False, what="planted controls of the region pattern, share of P <= 0.01")
+    if tested("P_alternative"):
+        refs = (~lt).sum(1)[L.target_index[L.P_alternative.notna()]]
+        few = refs[refs < 19]
+        run.warn_draws(few, len(few), corrected=False, what=f"alternative words, {len(few)} of {len(refs)} low calls (each sample without a low call at the target is one draw)")
+    if "consistent_inheritance" in L:
+        run.warn_draws(a.permutations, (~L.consistent_inheritance.str.startswith("not testable")).sum(), orderings(LC._fam_index(fam)[0], blk), alpha=.025 * STRICT, corrected=False,
+                       what="inheritance, smaller of P_count and P_dosage")
+    if "COLOWNESS" in out:
+        run.warn_draws(a.colow_draws, (out["COLOWNESS"].locus_or_sample != "not testable").sum(), alpha=.05 * STRICT, corrected=False, what="shared low samples (COLOWNESS)")
     lay = pd.DataFrame(layers)
     run.write(lay, "LAYERS.tsv")
     run.write(cells, "CELLS.tsv")

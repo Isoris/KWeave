@@ -175,6 +175,9 @@ def cmd(a):
                  f"# two states = low and present samples, spread beyond the controls (P_excess <= --fdr), and separate levels better than one continuous distribution (BIC gain of {V.LEVELS_BIC:g} or more)",
                  "# a two-state copy can be scored in these samples; it says nothing about a trait",
                  "# rank: by grade, then by excess_sd"]
+    run.warn_draws(e["n_controls"], np.isfinite(e["P"][test]).sum(), alpha=a.fdr, what="q_excess (each single-copy control is one draw)")
+    if fam and usable.any():
+        run.warn_draws(a.permutations, np.isfinite(Pg[test]).sum(), V.orderings(fam, blk), alpha=a.fdr, what="q_family")
     run.write(R, "COPIES_RANKED.tsv")
     if cl is not None:
         run.write(cl, "CLUSTERS_RANKED.tsv")

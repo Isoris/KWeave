@@ -632,6 +632,8 @@ saturation table; `report --specific-level copy --shared-level cluster` writes c
     python nkmer_cli.py measure estimate --regions regions.tsv --groups fish_families.tsv --control-estimates ctl.tsv --out est
     python nkmer_cli.py measure report --estimates run1/sample_copy_estimates.tsv --target-col group --groups fish_families.tsv --out rep
 
+**`WARNING: too few random draws`** (standard error and table header): with this number of draws, permutations or single-copy controls no single test can pass, however strong its effect; "nothing significant" then does not show that there is no effect. Use the number of draws that the warning gives. With the defaults this starts above 25 low calls (`low-call --null-draws` 500) and above 100 copies (`variable-copies --permutations` 2000). For `q_excess` of `variable-copies` each single-copy control is one draw: more controls, not more permutations. **`the groups allow only N different arrangements`**: more draws do not help.
+
 ### 17.2 Worked examples (lane runs; parity cases, not shipped numbers)
 
 - Copy-level states of three gene clusters (lane WL57 phase 1.3; one of them a TRIM cluster, one a C-type lectin

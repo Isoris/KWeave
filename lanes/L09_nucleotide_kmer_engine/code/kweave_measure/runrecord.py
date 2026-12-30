@@ -12,7 +12,9 @@ import sys
 import numpy as np
 import pandas as pd
 
-from . import MEASURE_VERSION
+from . import MEASURE_VERSION, drawcheck
+
+STRICT = 1 - 1e-6                                        # for a test that needs P < alpha: a P equal to alpha does not pass
 
 
 def md5(path):
@@ -32,6 +34,13 @@ class Run:
         self.argv = list(argv if argv is not None else sys.argv[1:])
         self.extra = []
         self.written = []
+
+    def warn_draws(self, draws, tests, distinct=None, **kw):
+        """drawcheck.warn: printed to standard error, and a line in the header of every table written after it. -> its text"""
+        t = drawcheck.warn(draws, tests, distinct=min(distinct, 10 ** 18) if distinct else None, **kw)
+        if t:
+            self.extra.append("# " + t)
+        return t
 
     def header(self):
         lines = [f"# kweave_measure {MEASURE_VERSION} command {self.command} {self.maturity}",

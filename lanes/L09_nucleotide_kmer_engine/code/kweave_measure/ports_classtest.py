@@ -32,7 +32,8 @@ import pandas as pd
 from . import ports
 from .ports_copymatrix import number, rule, yes
 from .ports_lowcall import _need, _tsv
-from .runrecord import Run
+from .runrecord import STRICT, Run
+from .variability import orderings
 
 EXPERIMENTAL = "[EXPERIMENTAL]"
 TESTED = "tested"
@@ -160,7 +161,7 @@ def run_tests(C, R, M, X, F, permutations=9999, seed=1, min_copies=5, min_indivi
     low[ci, xi] = np.where(X.state.isin(["found", "low", "unclear"]), (X.state == "low").astype(float), np.nan)
     fam = pd.Series(ind).map(F.set_index("individual").family).fillna("").values.astype(str)
     levels = sorted(set(M.score.dropna()))
-    T, G = [], []
+    T, G, ways = [], [], [0]
     for r in R.itertuples():
         i = np.flatnonzero(C.readable.values & (C.contig == r.contig).values & (C.start0 >= r.start0).values & (C.end <= r.end).values)
         over = C.readable.values & (C.contig == r.contig).values & (C.start0 < r.end).values & (C.end > r.start0).values
@@ -173,6 +174,7 @@ def run_tests(C, R, M, X, F, permutations=9999, seed=1, min_copies=5, min_indivi
         G.append(g)
         if g["state"] != TESTED:
             continue
+        ways.append(orderings(sc[use], fam[use]))
         L, S = low[i][:, use], share[i][:, use]
         with np.errstate(all="ignore"):
             some = np.isfinite(S).any(0)
@@ -204,6 +206,7 @@ def run_tests(C, R, M, X, F, permutations=9999, seed=1, min_copies=5, min_indivi
             t["low_individuals"] = ",".join(np.array(ind)[use][L[x] == 1])
             T.append(t)
     T = pd.DataFrame(T)
+    T.attrs["orderings"] = max(ways)                                                      # of the region with the most
     if len(T):
         n = T[T.low > 0].groupby(["region", "low_individuals"]).copy_id.transform("size")
         T["same_low_set"] = n.reindex(T.index).fillna(0).astype(int)
@@ -260,6 +263,8 @@ def cmd(a):
                  "# not tested = no answer, not `no difference`; low = a missing or a diverged copy",
                  f"# copies that are not readable: {int((~C.readable).sum())}; readable copies in no region: {int((C.readable & ~inside).sum())}",
                  "# a small P_share says that sequences differ between the classes, as they do in single-copy genes of the region: compare the groups. It also becomes small for an unchanged copy when many other copies of the region change: compare P_share_alone"]
+    for k, tests in zip(("low", *SHARES), (n, m, w)):
+        run.warn_draws(a.permutations, tests, T.attrs["orderings"], alpha=a.fdr * STRICT, what="q_" + k)
     run.write(G, "REGIONS.tsv")
     if not len(T):                                                                        # an older table in the folder must not stand for this run
         for name in ("TESTS.tsv", "GROUPS.tsv"):
