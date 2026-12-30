@@ -438,3 +438,11 @@ def test_equal_clips_do_not_depend_on_the_order_of_the_reads():
     recs = [(0, "chrT", 100, 60, (("M", 50), ("S", 25)), ("A" * 50 + c * 25).encode(), None, "r") for c in "GCGC"]
     a, b = (KF.clip_clusters(x, "chrT", [(0, 1000)]) for x in (recs, recs[::-1]))
     assert len(a) == 1 and a.n_reads[0] == 4 and a.n_reads_same_clip[0] == 2 and a.equals(b) and a.clip_seq[0] == "C" * 25
+
+
+def test_covered_share_zero_gives_the_strict_runs():
+    """max_covered_share=0 = no covered tile inside an interval (was a division by zero)."""
+    st = np.array(["covered"] * 6 + ["not covered"] * 6 + ["covered"] + ["not covered"] * 7 + ["covered"] * 6, dtype=object)
+    bar = np.zeros(len(st), bool)
+    assert KF.interval_segments(st, bar, 5, 0) == [(6, 12), (13, 20)]
+    assert KF.interval_segments(st, bar, 5, 0.2) == [(6, 20)]

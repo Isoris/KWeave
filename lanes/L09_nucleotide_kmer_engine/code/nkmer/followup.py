@@ -316,7 +316,7 @@ def interval_segments(st, bar, min_tiles=5, max_covered_share=0.2):
     +1, a covered tile -(1 - max_covered_share) / max_covered_share, other tiles 0; the maximal-scoring segments with score
     >= min_tiles are kept; neighbours of one block are joined while covered tiles stay <= max_covered_share of the tiles
     with a decision in the joined span."""
-    pen = (1.0 - max_covered_share) / max_covered_share
+    pen = (1.0 - max_covered_share) / max_covered_share if max_covered_share > 0 else np.inf        # 0 = no covered tile inside
     sc = np.where(st == "not covered", 1.0, np.where(st == "covered", -pen, 0.0))
     n = len(st)
     blocks, i = [], 0

@@ -10,6 +10,7 @@ Equal values no longer decided by the order of the rows (30 Dec 2026): the clip 
 cluster (equal values: smallest id). Counts, positions and states are not concerned.
 
 `measure low-call` (MANUAL 17.3): port of the WL174 calibration steps marked MEASURED (A1, A3 to A5, A7, A8, B1, B1b, B2, B2c, C3 to C5).
+- 30 Dec 2026: `followup`: a covered share of 0 inside a not-covered interval no longer stops with a division by zero; it gives the strict runs. Other values unchanged.
 - Changed against the lane: the word-miss mixture is fitted from two starts and the better fit is kept (the lane start alone can
   stop at a fit without a one-haplotype class; `mix_loglik_gain_over_first_start`); planted controls of the region pattern run by
   default with a pass rule; a sample without a declared family is its own family; missing cells have the state NOT_ASSESSED.
