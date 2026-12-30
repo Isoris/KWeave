@@ -167,3 +167,17 @@ def test_cells_only_run_names_what_was_not_run(tmp_path):
     assert (s.state == "NOT_RUN").all() and s.reason.notna().all() and len(R(tmp_path / "o" / "LOW_CALLS.tsv")) == 1
     with pytest.raises(SystemExit):
         MC.main(["low-call", "--targets", str(tmp_path / "t"), "--out", str(tmp_path / "o2")])
+
+
+def test_NEG_random_low_calls_are_no_effect_and_POS_bad_samples_are_named():
+    rng = np.random.default_rng(3)
+    contig = ["s%d" % (i % 8) for i in range(40)]
+    neg = LC.colowness(rng.random((40, 30)) < .12, contig, draws=60, trades=200)
+    st = neg.locus_or_sample[neg.locus_or_sample != "not testable"]
+    assert len(st) >= 20 and (st == "no_shared_sample_pattern_found").mean() > .7
+    low = rng.random((40, 30)) < .02
+    low[:, :4] |= rng.random((40, 4)) < .8                                 # four bad samples
+    pos = LC.colowness(low, contig, draws=60, trades=200)
+    st = pos.locus_or_sample[pos.locus_or_sample != "not testable"]
+    assert (st == "sample_effect").mean() > .7
+    assert not {"locus_effect"} & (set(neg.locus_or_sample) | set(pos.locus_or_sample))

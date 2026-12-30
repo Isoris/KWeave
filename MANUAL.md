@@ -671,7 +671,7 @@ multicopy group with a stable copy number). `words.tsv`: `target`, `region`, `gc
 | `LOW_CALLS.tsv` pattern columns, `REGION_PATTERN_CONTROLS.tsv` | did all words go down together, or only some regions? Planted NEG- / POS+ controls on your own counts |
 | `LOW_CALLS.tsv` alternative columns | are words of a counterpart or other allele up in the same sample? |
 | `LOW_CALLS.tsv` inheritance columns, `INHERITANCE_CONTROLS.tsv` | do full sibs share the call more than sibs drawn inside the pedigree block? NEG-: permuted families |
-| `COLOWNESS.tsv` | locus effect or sample effect |
+| `COLOWNESS.tsv` | are the low calls of a target in the same samples as those of targets on other sequences: `shared_pattern`, `sample_effect`, or `no_shared_sample_pattern_found` (nothing below P 0.05, uncorrected; not evidence for an effect of the locus) |
 | `CONTROL_COPY_RATE.tsv`, `CLUSTERS.tsv`, `CLUSTER_COHORT_TEST.tsv`, `PSEUDO_CLUSTERS.tsv` | how many clusters would hold a variable copy without any loss? |
 
 Read before use:

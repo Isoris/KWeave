@@ -1,5 +1,10 @@
 # CHANGES: KWeave
 
+## 30 Dec 2026: low calls without a shared sample pattern are no longer called a locus effect (label)
+
+- `COLOWNESS.tsv`, column `locus_or_sample`: `locus_effect` is now `no_shared_sample_pattern_found`. The state means that neither test is below 0.05; random low calls got it in 93 % of the targets.
+  The numbers in the table do not change.
+
 ## 30 Dec 2026: a region without an expected count is left out above the line too (bug fix)
 
 - `estimate`, `calibrate`: observed words of a region whose expected count is 0 were added to the dosage while nothing was added below the line, so the dosage was too high. They are left out now,
